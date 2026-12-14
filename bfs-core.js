@@ -3,14 +3,13 @@
    and give the same grade. Exposes window.BF.
    Needs dojo-core.js (window.DOJO) loaded first.
 
-   The exercise: a breadth-first search of a room, by hand. The room is a
-   square grid with walls; open squares that share a side are connected (no
-   diagonals). The search keeps a queue. It starts with the start square
-   marked and in the queue. Then, again and again: take the square at the
-   front of the queue (dequeue) and explore it, which means marking every
-   neighbour that is not marked yet and putting it at the back of the queue
-   (enqueue). The search is over when the queue is empty and the last square
-   taken out has no unmarked neighbour.                                      */
+   The exercise: a breadth-first search of a room, by hand, done in the
+   queue. The room is a square grid with walls; open squares that share a
+   side are connected (no diagonals). The student puts the start square in
+   the queue. Then, again and again: pick the queue item to explore (the
+   front), put each of its neighbours that is not marked yet at the back of
+   the queue (it is marked, one step farther from the start), and dequeue the
+   explored item. The search is over when the queue is empty.                */
 (function (root) {
 'use strict';
 var D = root.DOJO;
@@ -75,21 +74,23 @@ function name(G, v) { var p = rc(G, v); return String.fromCharCode(65 + p.c) + (
 function adjacent(G, a, b) { var p = rc(G, a), q = rc(G, b); return Math.abs(p.r - q.r) + Math.abs(p.c - q.c) === 1; }
 
 /* ================= the board, and the moves on it =================
-   The page simulates the search alongside the student; every move is judged
-   on the board as it stands, never against an answer key, so any valid
+   All the work happens in the queue; the room is only a map. The page
+   simulates the search alongside the student; every move is judged on the
+   board as it stands, never against an answer key, so any valid
    breadth-first order passes (the neighbours of a square may be enqueued in
    any order).
 
-   State: queue (front at index 0), cur = the square being explored (-1
-   before the first dequeue), mark[], dist[] (distance given when marked),
-   par[] (the square it was marked from), exp[] (explored and left behind).
+   State: queue (front at index 0), foc = the queue item being explored (-1
+   if none; its neighbours hang below it on the page), mark[], dist[]
+   (distance given when marked: the explored item's distance + 1), par[] (the
+   square it was marked from), exp[] (dequeued).
 
    Moves (op letter, payload):
-     q v      mark square v and put it at the back of the queue; v must be a
-              neighbour of the square being explored
-     d [v]    take a square out of the queue and explore it. Without v: the
-              front. With v (a click on a square): strict mode insists that v
-              is the front; free mode takes v from wherever it is
+     q v      put square v at the back of the queue and mark it. The first
+              move of a search is q <start>; after that v must be a neighbour
+              of the item being explored
+     x v      explore queue item v: its neighbours are shown hanging below it
+     d        dequeue the item being explored
      r        start over
      e        end a self-test (test=1 links); the board does not change
      u        undo the previous move that changed the board
@@ -98,21 +99,16 @@ function adjacent(G, a, b) { var p = rc(G, a), q = rc(G, b); return Math.abs(p.r
    Two modes. STRICT (practice): a step the search would not take is refused
    with a reason. FREE (exam links, and a self-test until it ends): the page
    says nothing and lets wrong steps happen; replay marks each one:
-     order     took a square out of the queue that was not at the front
-     early     took the next square out while the one being explored still
-               had an unmarked neighbour
-     dup       enqueued a square that was already marked (it is in the queue
-               twice, or again)
-     revisit   explored a square that had already left the queue
-   Walls, squares that are not neighbours and diagonals are refused in both
-   modes. Encoded as <seconds since previous>[x]<op><payload>, joined by _:
-     3d6_2.4q1_4xd_0.8q7_2d1 ...   (seconds may carry one decimal)           */
+     order     explored a queue item that was not at the front (and every
+               square enqueued from such an item)
+     early     dequeued an item that still had an unmarked neighbour
+     dup       enqueued a square that was already marked
+   Encoded as <seconds since previous>[x]<op><payload>, joined by _:
+     3q6_2.4x6_4q1_0.8q7_2d ...   (seconds may carry one decimal)            */
 function emptyState(G) {
-  var mark = new Array(G.N).fill(false), dist = new Array(G.N).fill(-1), par = new Array(G.N).fill(-1);
-  mark[G.start] = true; dist[G.start] = 0;
-  return { queue: [G.start], cur: -1, mark: mark, dist: dist, par: par, exp: new Array(G.N).fill(false), done: false };
+  return { queue: [], foc: -1, mark: new Array(G.N).fill(false), dist: new Array(G.N).fill(-1), par: new Array(G.N).fill(-1), exp: new Array(G.N).fill(false), done: false };
 }
-function clone(s) { return { queue: s.queue.slice(), cur: s.cur, mark: s.mark.slice(), dist: s.dist.slice(), par: s.par.slice(), exp: s.exp.slice(), done: s.done }; }
+function clone(s) { return { queue: s.queue.slice(), foc: s.foc, mark: s.mark.slice(), dist: s.dist.slice(), par: s.par.slice(), exp: s.exp.slice(), done: s.done }; }
 function front(s) { return s.queue.length ? s.queue[0] : -1; }
 function freshNb(G, s, v) { return v < 0 ? [] : G.nb[v].filter(function (w) { return !s.mark[w]; }); }
 
@@ -120,70 +116,56 @@ function freeOf(q) { return !!(q.lock || q.per || q.test === '1'); }
 /* in free mode: the kinds of mistake an allowed move is (a list), or null */
 function mistake(G, s, op) {
   var m = [];
-  if (op.op === 'q') { if (s.mark[op.v]) m.push('dup'); }
-  else if (op.op === 'd') {
-    var v = op.v != null ? op.v : front(s), i = s.queue.indexOf(v);
-    if (i < 0) m.push('revisit'); else if (i > 0) m.push('order');
-    if (freshNb(G, s, s.cur).length) m.push('early');
-  }
+  if (op.op === 'q' && s.mark[G.start]) { if (s.mark[op.v]) m.push('dup'); if (s.foc !== front(s)) m.push('order'); }
+  else if (op.op === 'x') { if (op.v !== front(s)) m.push('order'); }
+  else if (op.op === 'd') { if (freshNb(G, s, s.foc).length) m.push('early'); }
   return m.length ? m : null;
 }
 /* Why a move is not allowed: { cat, msg } or null if it is.
-   cat: over | wall | far | diag | nocur | dup | early | order | revisit | empty */
+   cat: over | wall | far | noroot | nocur | dup | order | early            */
 function judge(G, s, op, free) {
   if (op.op === 'r' || op.op === 'e') return null;
   if (s.done) return { cat: 'over', msg: 'The search is over: the queue is empty.' };
-  var c = s.cur, v = op.v;
+  var c = s.foc, v = op.v;
   if (op.op === 'q') {
     if (!(v >= 0 && v < G.N)) return { cat: 'far', msg: 'No such square.' };
     if (G.wall[v]) return { cat: 'wall', msg: name(G, v) + ' is a wall. It is not part of the graph.' };
-    if (c < 0) return { cat: 'nocur', msg: 'No square is being explored yet. Take a square out of the queue first.' };
-    if (!adjacent(G, c, v)) {
-      var p = rc(G, c), q = rc(G, v);
-      if (Math.abs(p.r - q.r) === 1 && Math.abs(p.c - q.c) === 1) return { cat: 'diag', msg: 'Diagonal squares are not connected: neighbors are up, down, left and right.' };
-      return { cat: 'far', msg: name(G, v) + ' is not next to ' + name(G, c) + ', the square being explored. Only its neighbors can be enqueued now.' };
-    }
-    if (s.mark[v] && !free) return { cat: 'dup', msg: name(G, v) + ' is already marked: it has been put in the queue once. A square is enqueued only one time.' };
+    if (!s.mark[G.start]) return v === G.start ? null : { cat: 'noroot', msg: 'The search begins by putting the start square ' + name(G, G.start) + ' in the queue.' };
+    if (c < 0) return { cat: 'nocur', msg: 'No queue item is being explored. Click the item to explore first.' };
+    if (!adjacent(G, c, v)) return { cat: 'far', msg: name(G, v) + ' is not next to ' + name(G, c) + ', the item being explored.' };
+    if (s.mark[v] && !free) return { cat: 'dup', msg: name(G, v) + ' is already marked: it is in the queue, or it has been. Only neighbors that are not marked yet go into the queue.' };
+    return null;
+  }
+  if (op.op === 'x') {
+    if (s.queue.indexOf(v) < 0) return { cat: 'far', msg: 'That square is not in the queue.' };
+    if (v === c) return { cat: 'far', msg: name(G, v) + ' is being explored already.' };
+    if (!free && v !== front(s)) return { cat: 'order', msg: name(G, v) + ' is not at the front. A queue is first in, first out: the search explores the item that has waited longest.' };
     return null;
   }
   if (op.op === 'd') {
-    if (v != null) {
-      if (!(v >= 0 && v < G.N)) return { cat: 'far', msg: 'No such square.' };
-      if (G.wall[v]) return { cat: 'wall', msg: name(G, v) + ' is a wall. It is not part of the graph.' };
-      if (!s.mark[v]) return { cat: 'far', msg: name(G, v) + ' has not been marked, so it is not in the queue.' };
-      if (v === c) return { cat: 'far', msg: name(G, v) + ' is the square being explored already.' };
-    }
-    if (free) return v == null && !s.queue.length ? { cat: 'empty', msg: 'The queue is empty.' } : null;
-    var fresh = freshNb(G, s, c);
-    if (fresh.length) return { cat: 'early', msg: name(G, c) + ' still has a neighbor that has not been marked. Enqueue every one of them before the next square comes out of the queue.' };
-    if (!s.queue.length) return { cat: 'empty', msg: 'The queue is empty.' };
-    if (v != null && v !== front(s)) {
-      if (s.queue.indexOf(v) < 0) return { cat: 'revisit', msg: name(G, v) + ' has already been explored: it left the queue earlier.' };
-      return { cat: 'order', msg: name(G, v) + ' is not at the front. A queue is first in, first out: the next square out is the one that has waited longest.' };
-    }
+    if (c < 0) return { cat: 'nocur', msg: 'No queue item is being explored. Click the item to explore first.' };
+    if (!free && freshNb(G, s, c).length) return { cat: 'early', msg: name(G, c) + ' still has a neighbor that is not marked. Every one of them goes into the queue before ' + name(G, c) + ' leaves it.' };
     return null;
   }
   return { cat: 'far', msg: 'Unknown move.' };
 }
 function whyNot(G, s, op, free) { var j = judge(G, s, op, free); return j ? j.msg : null; }
-/* The search is over when the queue is empty and the square taken out last
-   has no unmarked neighbour. No button says so: in strict mode the board
-   stops there by itself (done); in free mode the page gives no sign, and a
-   run counts as finished only if it ends in this state.                    */
-function atEnd(G, s) { return s.cur >= 0 && !s.queue.length && !freshNb(G, s, s.cur).length; }
+/* The search is over when the start square has been through the queue and
+   the queue is empty. No button says so: in strict mode the board stops
+   there by itself (done); in free mode the page gives no sign.             */
+function atEnd(G, s) { return s.mark[G.start] && !s.queue.length; }
 function apply(G, s, op, free) {
   var t = clone(s);
   if (op.op === 'r') t = emptyState(G);
   else if (op.op === 'q') {
-    t.mark[op.v] = true;
-    if (t.dist[op.v] < 0) { t.dist[op.v] = t.dist[t.cur] + 1; t.par[op.v] = t.cur; }
-    t.queue.push(op.v);
-  } else if (op.op === 'd') {
-    var v = op.v != null ? op.v : t.queue[0], i = t.queue.indexOf(v);
+    if (!t.mark[op.v]) { t.dist[op.v] = t.foc >= 0 ? t.dist[t.foc] + 1 : 0; t.par[op.v] = t.foc; }
+    t.mark[op.v] = true; t.queue.push(op.v);
+  } else if (op.op === 'x') t.foc = op.v;
+  else if (op.op === 'd') {
+    var i = t.queue.indexOf(t.foc);
     if (i >= 0) t.queue.splice(i, 1);
-    if (t.cur >= 0) t.exp[t.cur] = true;
-    t.cur = v;
-    if (!free && atEnd(G, t)) { t.done = true; t.exp[v] = true; }
+    t.exp[t.foc] = true; t.foc = -1;
+    if (!free && !t.queue.length) t.done = true;
   }
   return t;
 }
@@ -214,8 +196,9 @@ function encodeOps(ops) {
 function decodeOps(str) {
   if (!str) return [];
   return String(str).split('_').map(function (tok) {
-    var m = /^(\d+(?:\.\d)?)(x?)([qdrue])(\d*)$/.exec(tok); if (!m) return null;
+    var m = /^(\d+(?:\.\d)?)(x?)([qxdrue])(\d*)$/.exec(tok); if (!m) return null;
     var o = { dt: +m[1], op: m[3] };
+    if (m[2] && m[4] === '' && m[3] === 'x') return null;
     if (m[2]) o.x = true;
     if (m[4] !== '') o.v = +m[4];
     return o;
@@ -223,7 +206,8 @@ function decodeOps(str) {
 }
 function describe(G, o) {
   return o.op === 'q' ? 'Enqueue ' + name(G, o.v)
-    : o.op === 'd' ? 'Dequeue' + (o.v != null ? ' ' + name(G, o.v) : '')
+    : o.op === 'x' ? 'Explore ' + name(G, o.v)
+    : o.op === 'd' ? 'Dequeue'
     : o.op === 'r' ? 'Start over' : o.op === 'e' ? 'End test' : 'Undo';
 }
 /* The moves among the first k that are still in force: not undone, not
@@ -238,11 +222,12 @@ function liveMoves(ops, k) {
 /* ================= demo: a correct run =================
    Enqueues the neighbours in the order up, right, down, left.              */
 function demoRun(G) {
-  var ops = [], mark = new Array(G.N).fill(false), q = [G.start];
+  var ops = [{ op: 'q', v: G.start, dt: 2 }], mark = new Array(G.N).fill(false), q = [G.start];
   mark[G.start] = true;
   while (q.length) {
-    var u = q.shift(); ops.push({ op: 'd', v: u, dt: 2 });
+    var u = q.shift(); ops.push({ op: 'x', v: u, dt: 2 });
     G.nb[u].forEach(function (w) { if (!mark[w]) { mark[w] = true; q.push(w); ops.push({ op: 'q', v: w, dt: 2 }); } });
+    ops.push({ op: 'd', dt: 2 });
   }
   return ops;
 }
@@ -261,12 +246,11 @@ function demoOk(q) {
 }
 
 /* ================= links =================
-   #s=<seed>&n=<side>[&g=<room>][&lock=1][&per=1][&showq=1][&r=..][&t0=..]
+   #s=<seed>&n=<side>[&g=<room>][&lock=1][&per=1][&r=..][&t0=..]
     [&name=..][&p=1][&at=..][&a=<moves>][&z=<seal>]   (as in the other dojos)
-   showq=1: an exam link that keeps the queue on screen (still free mode).
    test=1: a self-test (Test me); sealed with a second key.                 */
-var SEAL_FIELDS = ['v', 's', 'n', 'g', 'lock', 'per', 'showq', 'r', 't0', 'name', 'p', 'at', 'a'];
-var FIELDS = ['v', 's', 'n', 'g', 'test', 'lock', 'per', 'showq', 'r', 't0', 'name', 'p', 'at', 'a'];   // order in the link
+var SEAL_FIELDS = ['v', 's', 'n', 'g', 'lock', 'per', 'r', 't0', 'name', 'p', 'at', 'a'];
+var FIELDS = ['v', 's', 'n', 'g', 'test', 'lock', 'per', 'r', 't0', 'name', 'p', 'at', 'a'];   // order in the link
 var SEAL_KEY = [79, 88, 70, 93, 66, 84, 91, 72, 65, 77, 68, 90, 73, 81, 94, 67, 86, 75, 89, 71].map(function (c) { return String.fromCharCode(c ^ 0x2b); }).join('');
 var SEALER = D.makeSealer(SEAL_KEY, SEAL_FIELDS), TEST_SEALER = D.makeSealer(SEAL_KEY + '|test', SEAL_FIELDS);
 function seal(q) { return (q.test === '1' ? TEST_SEALER : SEALER).seal(q); }
@@ -278,22 +262,21 @@ function roomOf(q) {
 }
 
 /* ================= grading =================
-   A correct search enqueues every reachable square but the start once
-   (k - 1 moves) and dequeues every reachable square once (k moves): 2k - 1
-   steps. Score: the steps in force that carry no mistake, as a share of the
-   steps of a correct search (or of the steps taken, if more). Taking squares
-   out of the queue in the wrong order is the mistake that matters most: a
-   student who treats the queue as a stack marks every square in 2k - 1 steps
-   and still loses most of the dequeues.                                     */
-var CATS = ['early', 'order', 'revisit', 'dup', 'nocur', 'far', 'diag', 'wall', 'empty', 'over'];
-var MISTAKES = ['order', 'early', 'dup', 'revisit'];
-var MISTAKE_TEXT = { order: 'not the front of the queue', early: 'dequeued too soon', dup: 'enqueued a marked square', revisit: 'explored a square twice' };
-var CAT_TEXT = { early: 'dequeued too soon', order: 'not the front of the queue', revisit: 'explored a square twice', dup: 'enqueued a marked square',
-  nocur: 'enqueued before any dequeue', far: 'not a neighbor', diag: 'diagonal', wall: 'a wall', empty: 'dequeued from an empty queue', over: 'after the search was over' };
+   A correct search puts every reachable square in the queue once, explores
+   it once and dequeues it once: 3k steps for k reachable squares. Score: the
+   steps in force that carry no mistake, as a share of the steps of a correct
+   search (or of the steps taken, if more). A student who treats the queue as
+   a stack marks every square in 3k steps but loses every exploration of a
+   non-front item and everything enqueued from it.                           */
+var CATS = ['early', 'order', 'dup', 'nocur', 'noroot', 'far', 'wall', 'over'];
+var MISTAKES = ['order', 'early', 'dup'];
+var MISTAKE_TEXT = { order: 'not the front of the queue', early: 'dequeued too soon', dup: 'enqueued a marked square' };
+var CAT_TEXT = { early: 'dequeued too soon', order: 'not the front of the queue', dup: 'enqueued a marked square',
+  nocur: 'nothing being explored', noroot: 'before the start square', far: 'not possible', wall: 'a wall', over: 'after the search was over' };
 function analyze(link) {
   var q = D.readHash(link), G = roomOf(q), ops = decodeOps(q.a), R = replay(G, ops, freeOf(q)), S = R.states, fin = S[S.length - 1];
   var times = [0]; ops.forEach(function (o, i) { times.push(times[i] + o.dt); });
-  var refused = {}, nRefused = 0, forged = 0, undos = 0, restarts = 0, enqWaits = [], deqWaits = [], testEndAt = null, maxQueue = 1;
+  var refused = {}, nRefused = 0, forged = 0, undos = 0, restarts = 0, waits = { q: [], x: [], d: [] }, testEndAt = null, maxQueue = 0;
   CATS.forEach(function (c) { refused[c] = 0; });
   ops.forEach(function (o, i) {
     if (o.op === 'e' && !o.x && testEndAt === null) testEndAt = times[i + 1];
@@ -301,13 +284,12 @@ function analyze(link) {
     if (o.x) { nRefused++; var c = R.cat[i]; refused[c] = (refused[c] || 0) + 1; return; }
     if (o.op === 'u') { undos++; return; }
     if (o.op === 'r') { restarts++; return; }
-    if (o.op === 'q') enqWaits.push(o.dt);
-    if (o.op === 'd') deqWaits.push(o.dt);
+    if (waits[o.op]) waits[o.op].push(o.dt);
     maxQueue = Math.max(maxQueue, S[i + 1].queue.length);
   });
-  var live = liveMoves(ops, ops.length).filter(function (i) { return ops[i].op === 'q' || ops[i].op === 'd'; }), steps = live.length;
-  var total = 2 * G.k - 1, marked = fin.mark.filter(Boolean).length;
-  var free0 = freeOf(q), over = fin.done || (free0 && atEnd(G, fin));   // finished: queue empty, nothing left around the last square
+  var live = liveMoves(ops, ops.length).filter(function (i) { return ops[i].op === 'q' || ops[i].op === 'x' || ops[i].op === 'd'; }), steps = live.length;
+  var total = 3 * G.k, marked = fin.mark.filter(Boolean).length;
+  var free0 = freeOf(q), over = fin.done || (free0 && atEnd(G, fin));   // finished: the queue has emptied
   // mistakes the page let happen (free mode): all of them, and those still in force
   var mistakes = {}, liveMistakes = {}, nMistakes = 0, nLiveMistakes = 0, good = 0;
   MISTAKES.forEach(function (c) { mistakes[c] = 0; liveMistakes[c] = 0; });
@@ -316,9 +298,8 @@ function analyze(link) {
   var coverage = marked / G.k, score = good / Math.max(steps, total);
   var wrongDist = 0; for (var v = 0; v < G.N; v++) if (fin.mark[v] && fin.dist[v] !== G.td[v]) wrongDist++;
   function mean(a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null; }
-  var sig = function (SS, idx, list) { return idx.map(function (i) { return list[i].op + (list[i].op === 'q' ? list[i].v : SS[i + 1].cur); }).join(' '); };
-  var demo = demoRun(G), DR = replay(G, demo, false), all = demo.map(function (o, i) { return i; });
-  var matchesDemo = over && sig(S, live, ops) === sig(DR.states, all, demo);
+  var sig = function (list) { return list.map(function (o) { return o.op + (o.op === 'd' ? '' : o.v); }).join(' '); };
+  var matchesDemo = over && sig(live.map(function (i) { return ops[i]; })) === sig(demoRun(G));
   var gaps = live.slice(1).map(function (i) { return ops[i].dt; }), gm = mean(gaps), timingCV = null;
   if (gaps.length >= 15) timingCV = gm > 0 ? Math.sqrt(mean(gaps.map(function (d) { return (d - gm) * (d - gm); }))) / gm : 0;
   return {
@@ -329,7 +310,7 @@ function analyze(link) {
     coverage: coverage, score: score, wrongDist: wrongDist,
     mistakes: mistakes, nMistakes: nMistakes, liveMistakes: liveMistakes, nLiveMistakes: nLiveMistakes,
     refused: refused, nRefused: nRefused, undos: undos, restarts: restarts, maxQueue: maxQueue,
-    meanEnqWait: mean(enqWaits), meanDeqWait: mean(deqWaits),
+    meanEnqWait: mean(waits.q), meanExpWait: mean(waits.x), meanDeqWait: mean(waits.d),
     matchesDemo: matchesDemo, timingCV: timingCV, timedMoves: gaps.length,
     seconds: times[times.length - 1],
     submitted: D.toDate(q.at), started: D.toDate(q.t0),
