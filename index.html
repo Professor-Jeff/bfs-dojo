@@ -70,6 +70,7 @@
   .hq { display: flex; align-items: flex-start; gap: .5rem; }
   .hq .end { flex: none; height: 4.6rem; display: flex; flex-direction: column; justify-content: center; align-items: center; font-size: .8rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; line-height: 1.2; }
   .hq .end b { font-size: 1.5rem; line-height: 1; color: var(--accent); }
+  @media (max-width: 520px) { .hq { gap: .25rem; } .hq .end { font-size: .6rem; } .hq .end b { font-size: 1.1rem; } }
   .lane { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: .4rem; min-height: 4.6rem; background: linear-gradient(#f8fafc, #f8fafc) top / 100% 4.6rem no-repeat; border-top: 3px solid #64748b; padding: .55rem .5rem .4rem; overflow-x: auto; position: relative; }
   .lane::after { content: ""; position: absolute; left: 0; right: 0; top: 4.6rem; border-top: 3px solid #64748b; pointer-events: none; }
   .lane .slot { flex: none; margin-left: auto; min-width: 3rem; height: 2.3rem; border: 2px dashed #b6bec8; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; color: var(--muted); }
@@ -374,6 +375,7 @@ function record(op) {
   var now = Date.now(); op.dt = Math.max(0, Math.round((now - lastT) / 100) / 10); lastT = now;   // seconds, to a tenth
   ops.push(op);
   RP = BF.replay(G, ops, BF.freeOf(Q)); view = ops.length;
+  if (op.op === 'q' && !op.x && !op.forged) slideV = op.v;
   Q.a = BF.encodeOps(ops); saveHash();
   $('linkArea').hidden = true; $('feedback').innerHTML = '';
   if (Q.test === '1' && !op.x && (op.op === 'e' || over(cur())) && testEndIndex() === ops.length) { setupChrome(); renderAll(); renderReport(); }
@@ -416,6 +418,27 @@ function renderRoom() {
   if (playback && !demo && Q.name) el('text', { class: 'wm', x: W / 2, y: W / 2, transform: 'rotate(-24 ' + W / 2 + ' ' + W / 2 + ')' }, svg, Q.name + (DOJO.toDate(Q.at) ? ' · ' + DOJO.toDate(Q.at).toLocaleDateString() : ''));
   svg.setAttribute('aria-label', 'Room, ' + n + ' by ' + n + '. ' + words.join(', '));
 }
+/* Queue motion. A newly enqueued item enters at the enqueue (left) end of the
+   lane and slides right until it reaches the back of the line; when the front
+   leaves, the items behind it slide right to close the gap.               */
+var slideV = null, noMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function chipLefts() {
+  var m = {};
+  $('lane').querySelectorAll('.qi').forEach(function (q) { var v = q.getAttribute('data-v'); if (!(v in m)) m[v] = q.querySelector('.sq').getBoundingClientRect().left; });
+  return m;
+}
+function slideQueue(was) {
+  var lane = $('lane'), seen = {};
+  if (noMotion || !lane.animate) return;
+  var edge = lane.getBoundingClientRect().left + 4;
+  lane.querySelectorAll('.qi').forEach(function (q) {
+    var v = q.getAttribute('data-v'); if (seen[v]) return; seen[v] = true;
+    var now = q.querySelector('.sq').getBoundingClientRect().left, from = v in was ? was[v] : String(slideV) === v ? edge : now, dx = from - now;
+    if (Math.abs(dx) < 2) return;
+    q.animate([{ transform: 'translateX(' + dx + 'px)' }, { transform: 'none' }], { duration: Math.min(900, 280 + Math.abs(dx) * 1.1), easing: 'cubic-bezier(.3, .7, .25, 1)' });
+  });
+  if (slideV !== null) setTimeout(function () { slideV = null; }, 0);
+}
 /* a chip: a button while working, plain text in playback */
 function chip(cls, attrs, inner) {
   if (playback) return '<span class="' + cls + '">' + inner + '</span>';
@@ -441,9 +464,12 @@ function renderBoard() {
       G.nb[v].map(function (w) { return chip('sq nb', 'draggable="true" data-q="' + w + '" title="Drag to the back of the queue, or click"', nm(w)); }).join('') +
       (G.nb[v].length ? '' : '<span class="empty">none</span>') +
       (playback ? '' : '<button id="deqBtn" title="Take ' + nm(v) + ' out of the queue">Dequeue ' + nm(v) + ' →</button>') + '</div>';
-    return '<span class="qi">' + chip('sq' + (isFoc ? ' foc' : ''), 'data-x="' + v + '" title="Explore ' + nm(v) + ': show its neighbors"', nm(v) + '<small>d=' + s.dist[v] + '</small>') + '<span class="tag">' + tag + '</span>' + hang + '</span>';
+    return '<span class="qi" data-v="' + v + '">' + chip('sq' + (isFoc ? ' foc' : ''), 'data-x="' + v + '" title="Explore ' + nm(v) + ': show its neighbors"', nm(v) + '<small>d=' + s.dist[v] + '</small>') + '<span class="tag">' + tag + '</span>' + hang + '</span>';
   }).join('');
+  var was = chipLefts();
   $('lane').innerHTML = h;
+  $('lane').scrollLeft = $('lane').scrollWidth;   // a queue too long for the lane keeps its front in view
+  slideQueue(was);
   var marked = s.mark.filter(Boolean).length, live = BF.liveMoves(ops, view).filter(function (i) { return ops[i].op === 'q' || ops[i].op === 'x' || ops[i].op === 'd'; }).length;
   $('stats').innerHTML = 'Squares marked: <b>' + marked + '</b><br>Steps taken: <b>' + live + '</b>' +
     (showAns ? '<br>Reachable squares: <b>' + G.k + '</b> (a full search takes 2 × ' + G.k + ' = <b>' + (2 * G.k) + '</b> steps: every square is enqueued once and dequeued once)' + (G.open > G.k ? '<br><span class="warn">' + (G.open - G.k) + ' open square' + (G.open - G.k > 1 ? 's' : '') + ' can never be reached</span> (shaded red)' : '') : '');
@@ -644,7 +670,11 @@ $('copyBtn').onclick = function () {
 $('openLinkBtn').onclick = function () { window.open($('submitLink').value, '_blank', 'noopener'); };
 
 /* ================= playback ================= */
-function go(k) { view = Math.max(0, Math.min(ops.length, k)); renderAll(); }
+function go(k) {
+  k = Math.max(0, Math.min(ops.length, k));
+  var o = k === view + 1 ? ops[k - 1] : null; if (o && o.op === 'q' && !o.x && !o.forged) slideV = o.v;
+  view = k; renderAll();
+}
 function stopPlay() { if (playTimer) { clearTimeout(playTimer); playTimer = null; } $('pbPlay').textContent = '▶ Play'; }
 function tick() {
   if (view >= ops.length) { stopPlay(); return; }
