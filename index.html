@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BFS Dojo</title>
+<style>
+  :root { --ink: #1f2328; --muted: #656d76; --line: #d0d7de; --bg: #f6f8fa; --card: #fff; --accent: #2563eb; --sel: #f59e0b; --ok: #1b7f2a; --bad: #b42318; --wait: #fde68a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  header { padding: .8rem 1rem .4rem; max-width: 1100px; margin: 0 auto; }
+  h1 { font-size: 1.35rem; margin: 0 0 .25rem; }
+  .prompt { margin: 0; max-width: 64rem; line-height: 1.4; }
+  .meta { color: var(--muted); font-size: .9rem; margin-top: .3rem; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: .5rem 1rem 1.5rem; }
+  .board { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(210px, .6fr); gap: 1rem; }
+  @media (max-width: 640px) { .board { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .75rem; }
+  .card h2 { font-size: 1rem; margin: 0 0 .5rem; display: flex; align-items: center; gap: .4rem; }
+  .card h2 .sp { flex: 1; }
+  .bar { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; margin-bottom: .5rem; }
+  .bar .grow { flex: 1; }
+  button { font: inherit; font-size: .92rem; padding: .35rem .7rem; border: 1px solid #b6bec8; border-radius: 6px; background: #fff; cursor: pointer; color: var(--ink); }
+  button:hover:not(:disabled) { background: #eef2f6; }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible, #room:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover:not(:disabled) { background: #1d4ed8; }
+  button[aria-pressed=true] { background: #1f2328; border-color: #1f2328; color: #fff; }
+  select, input[type=text], input[type=password] { font: inherit; font-size: .92rem; padding: .3rem .4rem; border: 1px solid #b6bec8; border-radius: 6px; }
+  /* room */
+  #room { width: 100%; max-width: 560px; height: auto; display: block; margin: 0 auto; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  .cell rect { stroke: #8b949e; stroke-width: 1.5; cursor: pointer; }
+  .cell.wall rect { fill: #3d444d; cursor: not-allowed; }
+  .cell.new rect { fill: #f3efe6; }
+  .cell.wait rect { fill: var(--wait); }
+  .cell.done rect { fill: #e3f4e6; }
+  .cell.seen rect { fill: #dbeafe; }
+  .cell.cur rect { stroke: var(--sel); stroke-width: 6; }
+  .cell.never rect { fill: #fbd5d0; }
+  .cell.bounce rect { stroke: var(--bad); stroke-width: 5; animation: shake .35s; }
+  .cell.press rect { stroke: var(--accent); stroke-width: 6; }
+  .cell text { font-size: 13px; fill: #57606a; pointer-events: none; text-anchor: start; }
+  .cell.wall text { fill: #c9d1d9; }
+  .cell text.dist { font-size: 24px; font-weight: 700; fill: #1f2328; text-anchor: middle; }
+  .axis { font-size: 14px; fill: var(--muted); text-anchor: middle; dominant-baseline: central; font-weight: 600; }
+  .startmark { fill: none; stroke: #7c3aed; stroke-width: 4; stroke-dasharray: 9 5; pointer-events: none; }
+  .starttag { font-size: 11px; font-weight: 800; fill: #7c3aed; text-anchor: middle; pointer-events: none; letter-spacing: .04em; }
+  .gedge { stroke: #2563eb; stroke-width: 3; opacity: .55; pointer-events: none; }
+  .gnode { fill: #fff; stroke: #2563eb; stroke-width: 2.5; pointer-events: none; }
+  .trail { stroke: #b7791f; stroke-width: 4; stroke-linecap: round; opacity: .4; pointer-events: none; }
+  .distbg { fill: #fff; stroke: #b7791f; stroke-width: 1.5; pointer-events: none; }
+  .disttop { font-size: 20px; font-weight: 700; fill: #1f2328; text-anchor: middle; pointer-events: none; }
+  @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  .hint { color: var(--muted); font-size: .85rem; margin: .4rem 0 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: .3rem .9rem; font-size: .82rem; color: var(--muted); margin-top: .4rem; }
+  .legend i { display: inline-block; width: .9rem; height: .9rem; border: 1px solid #8b949e; border-radius: 2px; vertical-align: -2px; margin-right: .25rem; }
+  /* the square being explored, and the queue */
+  .now { background: #f8fafc; border-radius: 8px; padding: .55rem; min-height: 4.2rem; font-size: .92rem; line-height: 1.4; }
+  .sq { display: inline-block; min-width: 2.7rem; padding: .2rem .45rem; border: 2px solid #333; border-radius: 6px; font-weight: 700; text-align: center; background: var(--wait); color: var(--ink); font-size: 1rem; }
+  .sq.cur { background: #e3f4e6; outline: 4px solid var(--sel); outline-offset: 1px; margin-right: .5rem; }
+  #queueCard { margin-top: 1rem; }
+  .hq { display: flex; align-items: stretch; gap: .5rem; }
+  .hq .end { flex: none; display: flex; flex-direction: column; justify-content: center; align-items: center; font-size: .8rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; line-height: 1.2; }
+  .hq .end b { font-size: 1.5rem; line-height: 1; color: var(--accent); }
+  .lane { flex: 1; min-width: 0; display: flex; align-items: center; gap: .35rem; min-height: 4.4rem; background: #f8fafc; border-top: 3px solid #64748b; border-bottom: 3px solid #64748b; padding: .4rem .5rem; overflow-x: auto; }
+  .lane .qi { display: flex; flex-direction: column; align-items: center; gap: .1rem; flex: none; }
+  .lane .qi:first-child { margin-left: auto; }
+  .lane .tag { font-size: .7rem; color: var(--muted); }
+  .lane .sq.top { outline: 4px solid var(--sel); outline-offset: 1px; }
+  .lane button.sq:hover { background: #fcd34d; }
+  #deqBtn { align-self: center; white-space: nowrap; }
+  #deqBtn:not(:disabled) { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .empty { color: var(--muted); font-size: .88rem; font-style: italic; }
+  .stats { font-size: .9rem; margin: .6rem 0 0; line-height: 1.5; }
+  /* feedback, playback, submit: same as the other dojos */
+  #feedback { margin-top: .6rem; }
+  .fb { border-radius: 8px; padding: .55rem .7rem; margin-bottom: .45rem; font-size: .92rem; line-height: 1.35; }
+  .fb.ok { background: #e8f5ea; color: var(--ok); } .fb.bad { background: #fdecea; color: var(--bad); } .fb.info { background: #eef2f6; color: var(--ink); }
+  #playback { display: none; margin-bottom: 1rem; }
+  body.pb #playback { display: block; }
+  body.pb .editonly { display: none !important; }
+  body:not(.pb) .pbonly { display: none !important; }
+  .scrub { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+  .scrub input[type=range] { flex: 1; min-width: 10rem; }
+  #steplog { max-height: 14rem; overflow: auto; margin: .5rem 0 0; padding: 0; list-style: none; font-size: .88rem; border-top: 1px solid var(--line); }
+  #steplog li { padding: .2rem .35rem; border-bottom: 1px solid #eef0f2; cursor: pointer; display: flex; gap: .5rem; }
+  #steplog li .t { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 3.2rem; }
+  #steplog li.cur { background: #e8f0fe; } #steplog li.future { color: #9aa4af; } #steplog li.x span:last-child { color: var(--bad); }
+  .narr { margin-top: .5rem; padding: .5rem .7rem; border-left: 4px solid var(--accent); background: #f3f7ff; border-radius: 6px; min-height: 2.4rem; }
+  body:not(.demo) .narr { display: none; }
+  body.demo #steplog, body.demo #pbInfo { display: none; }
+  .banner { background: #fff7e0; border: 1px solid #f2d38a; border-radius: 8px; padding: .5rem .7rem; margin-bottom: .6rem; font-size: .92rem; }
+  .summary { display: grid; grid-template-columns: max-content 1fr; gap: .15rem .8rem; font-size: .9rem; margin: .5rem 0; }
+  .summary dt { color: var(--muted); } .summary dd { margin: 0; }
+  .warn { color: var(--bad); font-weight: 600; }
+  #controls { margin-top: 1rem; }
+  #testReport { margin-bottom: 1rem; border-color: var(--accent); }
+  #testReport h2 .score { font-size: 1.5rem; }
+  #submitBox { margin-top: .75rem; border-top: 1px solid var(--line); padding-top: .65rem; }
+  #submitBox h3 { margin: 0 0 .45rem; font-size: 1rem; }
+  #submitBox label { display: block; font-size: .9rem; margin-bottom: .2rem; }
+  #submitBox input[type=text] { width: 100%; max-width: 30rem; }
+  #submitBox textarea { width: 100%; font: .85rem ui-monospace, Menlo, monospace; padding: .4rem; border: 1px solid #b6bec8; border-radius: 6px; resize: vertical; }
+  #submitBox .row { display: flex; gap: .5rem; margin-top: .4rem; flex-wrap: wrap; }
+  #nameInput.need { border-color: var(--bad); outline: 2px solid #f5c2bd; }
+  .wm { font-size: 30px; fill: #1f2328; opacity: .09; text-anchor: middle; pointer-events: none; font-weight: 700; }
+  footer { text-align: center; color: var(--muted); font-size: .8rem; padding-bottom: 1rem; }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>BFS Dojo</h1>
+  <p class="prompt">Carry out a <b>breadth-first search</b> of this room from the start square (outlined in purple), the same BFS we used on graphs in class to find shortest paths. Do it yourself, one step at a time.
+    Think of each open square as a <b>vertex</b>; two open squares that share a side (up, down, left, right, no diagonals) are <b>connected</b>. Walls are not part of the graph.
+    The search keeps a <b>queue</b>. It begins with the start square marked and waiting in the queue.
+    <b>Dequeue:</b> take the next square out of the queue<span id="fifoNote"> (the one at the front: first in, first out)</span> by clicking it. That is now the square being explored.
+    <b>Enqueue:</b> click each neighbor of the explored square that is not marked yet: it is marked and joins the queue<span id="backNote"> at the back</span>.
+    When the explored square has no unmarked neighbor left, take the next square out of the queue.
+    The search is over when <b>the queue is empty</b> and the last square taken out has no unmarked neighbor. There is no button to press.</p>
+  <p class="prompt" id="modeNote" hidden style="margin-top:.4rem"></p>
+  <div class="meta" id="meta"></div>
+</header>
+
+<div class="wrap">
+  <div class="card" id="playback">
+    <div class="banner" id="pbBanner"></div>
+    <div class="scrub">
+      <button id="pbFirst" title="Start" aria-label="Start">⏮</button>
+      <button id="pbPrev" title="Back one step" aria-label="Back one step">◀</button>
+      <button id="pbPlay">▶ Play</button>
+      <button id="pbNext" title="Forward one step" aria-label="Forward one step">▶</button>
+      <button id="pbLast" title="Final answer" aria-label="Final answer">⏭</button>
+      <input type="range" id="pbRange" min="0" max="0" value="0" aria-label="Step">
+      <label class="meta" style="margin:0">Speed <select id="pbSpeed"><option value="0.5">Slow</option><option value="1" selected>Normal</option><option value="2">Fast</option></select></label>
+    </div>
+    <div class="meta" id="pbInfo"></div>
+    <div class="narr" id="narr" aria-live="polite"></div>
+    <div id="pbSummary"></div>
+    <ul id="steplog"></ul>
+    <div class="bar" style="margin-top:.6rem"><span class="grow"></span><button id="pbContinue" class="pbonly">Keep working from this step</button></div>
+  </div>
+
+  <div class="banner" id="testBar" hidden><b>Self-test.</b> No hints, queue, Check or answers until the search is over (or you end the test); then you get a report. <button id="endTestBtn" title="Stop here and see the report">End test</button></div>
+  <div class="card" id="testReport" hidden></div>
+
+  <div class="board">
+    <section class="card">
+      <div class="bar">
+        <span class="bar editonly" id="practiceBar" style="margin:0">
+          <label>Room size <select id="sizeSel"></select></label>
+          <button id="newRoomBtn">New room</button>
+          <button id="testBtn" title="A fresh room with no hints, queue, Check or answers until you finish, then a report on how you did">Test me</button>
+        </span>
+        <span class="grow"></span>
+        <button id="graphBtn" aria-pressed="false" title="Draw the room as the graph the search runs on: a vertex on every open square, an edge between neighbors">Show as graph</button>
+      </div>
+      <svg id="room" role="application" tabindex="0" aria-label="Room"></svg>
+      <div class="legend"><span><i style="background:#f3efe6"></i>not marked</span><span id="legWait"><i style="background:#fde68a"></i>marked, waiting in the queue</span><span id="legDone"><i style="background:#e3f4e6"></i>taken out of the queue</span><span id="legSeen"><i style="background:#dbeafe"></i>marked</span><span><i style="border:3px solid #f59e0b;background:#fff"></i>being explored</span><span><i style="background:#3d444d"></i>wall</span><span><i style="border:2px dashed #7c3aed;background:#fff"></i>start square</span></div>
+      <p class="hint editonly">Click a marked square to take it out of the queue and explore it. Click an unmarked neighbor of the explored square to enqueue it (the arrow keys work too).<span id="hintDist"> The number on a marked square is its distance from the start.</span></p>
+    </section>
+
+    <section class="card">
+      <h2>Now exploring</h2>
+      <div class="now" id="now" aria-live="polite"></div>
+      <div class="stats" id="stats" aria-live="polite"></div>
+    </section>
+  </div>
+
+  <div class="card" id="queueCard">
+    <h2>Queue</h2>
+    <div class="hq">
+      <span class="end" id="endIn">enqueue<b>→</b></span>
+      <div class="lane" id="lane" aria-label="Queue: back on the left, front on the right"></div>
+      <span class="end" id="endOut"><b>→</b>dequeue</span>
+      <button id="deqBtn" class="editonly" title="Take the square at the front out of the queue and explore it">Dequeue</button>
+    </div>
+  </div>
+
+  <div class="card" id="controls">
+    <div class="bar editonly">
+      <button id="undoBtn" title="Undo (⌘Z / Ctrl+Z)">↶ Undo</button>
+      <button id="resetBtn">Start over</button>
+      <span class="grow"></span>
+      <button id="demoBtn" title="A link that plays a correct run in this room">Demo link…</button>
+      <button id="checkBtn">Check</button>
+      <button id="showAnsBtn" aria-pressed="false" title="Mark the squares the search can never reach, and show how many steps a full search takes">Show answer</button>
+      <button id="submitBtn" class="primary">Submit…</button>
+    </div>
+    <div id="feedback" aria-live="polite"></div>
+    <div id="submitBox" hidden>
+      <h3>Submit your answer</h3>
+      <label for="nameInput">Your name, as it appears in Canvas</label>
+      <input type="text" id="nameInput" autocomplete="name">
+      <p class="meta">🔒 Your name stays in this browser. This page never sends it to or stores it on any server; it appears only in the submission link, which you choose to paste into Canvas.</p>
+      <p id="submitWarn" class="warn"></p>
+      <button id="makeLinkBtn" class="primary">Create my submission link</button>
+      <div id="linkArea" hidden>
+        <p>Copy this link and paste it into your Canvas answer. It records your room and every step you took, with timing, so your instructor can play it back.</p>
+        <textarea id="submitLink" rows="4" readonly></textarea>
+        <div class="row"><button id="copyBtn" class="primary">Copy link</button><button id="openLinkBtn">Open playback</button></div>
+        <p class="meta" id="copyMsg"></p>
+      </div>
+    </div>
+  </div>
+</div>
+<footer>COMP 220 · <a href="#" id="keyLink">instructor</a> <span id="keyBox" hidden><input type="password" id="keyInput" placeholder="instructor key" aria-label="Instructor key"> <button id="keyGo">Unlock</button> <span id="keyMsg"></span></span></footer>
+
+<script src="dojo-core.js?v=2"></script>
+<script src="bfs-core.js?v=1"></script>
+<script>
+(function () {
+'use strict';
+var esc = DOJO.esc, fmtT = DOJO.fmtT;
+function $(id) { return document.getElementById(id); }
+function nm(v) { return BF.name(G, v); }
+function plural(n, one, many) { return n === 1 ? one : many; }
+
+/* ================= link ================= */
+var Q = {};
+function buildHash(extra) { return DOJO.buildHash(Object.assign({}, Q, extra || {}), BF.FIELDS, BF.seal); }
+/* Exam work is also kept in this browser, because inside a Canvas iframe a
+   reload or moving between quiz questions reloads the original link.      */
+function workKey(q) { return 'bfs_work|' + q.s + '|' + q.n + '|' + (q.g || '') + '|' + (q.lock || '') + '|' + (q.per || '') + '|' + (q.showq || ''); }
+function exam() { return !!(Q.lock || Q.per); }
+function saveHash() {
+  var h = buildHash(); history.replaceState(null, '', h);
+  if (!playback && exam()) { try { localStorage.setItem(workKey(Q), h); } catch (e) {} }
+}
+
+/* ================= state ================= */
+var instructor = false, playback = false, demo = false, demoBad = false, G, ops = [], RP, view = 0, lastT = Date.now();
+var speed = 1, playTimer = null, showAns = false, sealBad = false, sealDropped = false, restored = false, bounceV = null, bounceTimer = null, pressV = null;
+var graphOn = false;
+function cur() { return RP.states[view]; }
+/* free mode (exam links, a self-test until it ends): wrong steps are not refused */
+function free() { return RP.free && !(Q.test === '1' && testEndIndex() >= 0); }
+/* blind: answers are hidden (no distances, no mistakes, no hints). On an exam
+   link that includes the student's own playback. The queue is hidden too,
+   unless the link says showq=1.                                           */
+function blind() { return BF.freeOf(Q) && !canSeeAnswers(); }
+function hideQ() { return blind() && Q.showq !== '1'; }
+function secs(x) { return fmtT(Math.round(x)); }
+
+function load() {
+  Q = DOJO.readHash(location.hash);
+  demo = Q.demo === '1'; demoBad = demo && !BF.demoOk(Q);
+  if (demoBad) demo = false;
+  if (Q.demo) { delete Q.demo; delete Q.dz; }
+  playback = Q.p === '1' || demo;
+  restored = false;
+  if (!playback && exam() && !Q.a && !Q.name && !Q.r) {
+    var saved = null; try { saved = localStorage.getItem(workKey(Object.assign({}, Q, { n: String(BF.clampN(Q.n)) }))); } catch (e) {}
+    var R2 = saved ? DOJO.readHash(saved) : null;
+    if (R2 && (R2.r || R2.name) && BF.sealOk(R2)) { Q = R2; restored = !!R2.name; }
+  }
+  if (!playback && Q.per && !Q.r && !Q.name) Q.r = DOJO.practiceSeed();
+  if (!playback && !Q.t0) Q.t0 = Date.now().toString(36);
+  if (!Q.s && !Q.g) { Q.s = DOJO.practiceSeed(); Q.n = Q.n || '5'; }
+  if (!Q.v) Q.v = '1';
+  if (!Q.g) Q.n = String(BF.clampN(Q.n));
+  G = BF.roomOf(Q);
+  sealBad = !BF.sealOk(Q); sealDropped = false;
+  if (sealBad && !playback && Q.a) { delete Q.a; sealDropped = true; }
+  ops = demo ? BF.demoRun(G) : BF.decodeOps(Q.a);
+  RP = BF.replay(G, ops, !demo && BF.freeOf(Q));
+  view = demo ? 0 : ops.length;
+  var sumDt = ops.reduce(function (t, o) { return t + o.dt; }, 0), t0ms = Q.t0 ? parseInt(Q.t0, 36) : NaN;
+  lastT = !isNaN(t0ms) && t0ms + sumDt * 1000 <= Date.now() ? t0ms + sumDt * 1000 : Date.now();
+  showAns = false; stopPlay();
+  $('submitBox').hidden = true; $('linkArea').hidden = true;
+  document.body.classList.toggle('pb', playback);
+  document.body.classList.toggle('demo', demo);
+  if (!playback) saveHash();
+  setupChrome(); renderAll(); renderReport();
+  $('feedback').innerHTML = '';
+  if (restored) $('feedback').innerHTML = '<div class="fb info">Restored the saved work for <b>' + esc(Q.name) + '</b> on this computer. Not you? <button id="freshBtn">Start fresh</button></div>';
+  if (sealDropped) $('feedback').innerHTML = '<div class="fb bad">The steps in this link were edited by hand, so they were not loaded. Start from the beginning.</div>';
+  if (demoBad) $('feedback').innerHTML = '<div class="fb bad">This demo link is not valid (it was edited, or it points at an exam room), so here is the exercise instead.</div>';
+  if (demo) setTimeout(function () { if (demo && !playTimer && view === 0) $('pbPlay').click(); }, 1200);
+}
+document.addEventListener('click', function (ev) {
+  if (ev.target.id === 'freshBtn') {
+    try { localStorage.removeItem(workKey(Q)); } catch (e) {}
+    var base = {}; ['v', 's', 'n', 'g', 'lock', 'per', 'showq'].forEach(function (k) { if (Q[k]) base[k] = Q[k]; });
+    Q = base; history.replaceState(null, '', buildHash()); load();
+  }
+  if (ev.target.id === 'againBtn') startTest();
+});
+function over(st) { return st.done || (BF.freeOf(Q) && BF.atEnd(G, st)); }   // queue empty, nothing left around the last square
+function testEndIndex() {   // number of moves when the test ended, or -1
+  for (var i = 0; i < ops.length; i++) if ((ops[i].op === 'e' && !ops[i].x) || over(RP.states[i + 1])) return i + 1;
+  return -1;
+}
+function testing() { return Q.test === '1' && !playback && testEndIndex() < 0; }
+function canSeeAnswers() { return instructor || demo || (DOJO.isPracticeSeed(Q) && !testing()); }
+
+function setupChrome() {
+  $('keyLink').parentNode.style.display = exam() && !playback && !instructor ? 'none' : '';
+  $('practiceBar').style.display = exam() || Q.g || testing() ? 'none' : '';
+  $('testBtn').style.display = Q.test === '1' ? 'none' : '';
+  $('testBar').hidden = !testing();
+  ['checkBtn', 'showAnsBtn'].forEach(function (id) { $(id).style.display = canSeeAnswers() ? '' : 'none'; });
+  $('demoBtn').style.display = canSeeAnswers() && !exam() ? '' : 'none';
+  if (!canSeeAnswers()) showAns = false;
+  $('modeNote').hidden = !blind();
+  $('modeNote').innerHTML = '<b>Exam mode:</b> the page does <b>not</b> tell you when a step is wrong' + (hideQ() ? ', it does not show the queue,' : '') + ' and it does not tell you when the search is over. ' +
+    (hideQ() ? 'Keep the queue yourself (scratch paper helps): which squares are waiting, and in what order. ' : '') + 'Carry the search through to the end, then submit.';
+  $('fifoNote').style.display = $('backNote').style.display = $('hintDist').style.display = blind() ? 'none' : '';
+  $('legWait').style.display = $('legDone').style.display = hideQ() ? 'none' : '';
+  $('legSeen').style.display = hideQ() ? '' : 'none';
+  $('endIn').style.display = $('endOut').style.display = hideQ() ? 'none' : '';
+  var sel = $('sizeSel'); sel.innerHTML = '';
+  for (var k = 4; k <= 8; k++) { var o = document.createElement('option'); o.value = k; o.textContent = k + ' × ' + k; if (String(k) === Q.n) o.selected = true; sel.appendChild(o); }
+  if (document.activeElement !== $('nameInput')) $('nameInput').value = Q.name || '';
+  if (!playback && exam()) $('nameInput').placeholder = 'Required';
+  var meta = [];
+  if (Q.name) meta.push('Student: <b>' + esc(Q.name) + '</b>');
+  meta.push((Q.g ? 'Given room' : 'Room <code>' + esc(Q.s) + '</code>') + ', ' + G.side + ' × ' + G.side + ', start at <b>' + nm(G.start) + '</b>');
+  if (exam()) meta.push('exam mode');
+  if (instructor) meta.push('instructor view');
+  $('meta').innerHTML = meta.join(' · ');
+  $('pbContinue').style.display = exam() ? 'none' : '';
+  if (demo) {
+    $('pbBanner').innerHTML = '<div style="font-size:1.35rem;font-weight:700;margin-bottom:.2rem">Demo: a correct run</div>Breadth-first search, enqueueing the neighbors in the order up, right, down, left. Pause, step with ◀ ▶, or drag the slider at any time.';
+    document.title = 'BFS Dojo demo';
+  } else if (playback) {
+    var when = DOJO.toDate(Q.at);
+    $('pbBanner').innerHTML = '<div style="font-size:1.35rem;font-weight:700;margin-bottom:.2rem">' + (Q.name ? esc(Q.name) : '<i style="color:var(--bad)">(no name given)</i>') + '</div>' +
+      '<b>Playback</b> of a submitted answer' + (Q.test === '1' ? ' (a self-test from Test me)' : '') + (when ? ', submitted ' + when.toLocaleString() : '') + '. Step through it with the controls; this view is read-only.' +
+      (!exam() ? '<div class="fb info" style="margin:.5rem 0 0">Practice-mode link (no <code>lock=1</code>): not taken from an exam link.</div>' : '') +
+      (sealBad ? '<div class="fb bad" style="margin:.5rem 0 0"><b>⚠ This link was edited after it was created.</b> Its steps, times and answer may not be what the student actually did in the page.</div>' : '');
+    document.title = (Q.name || 'No name') + ' · BFS Dojo answer';
+  } else document.title = 'BFS Dojo';
+}
+
+/* ================= moves ================= */
+function attempt(op) {
+  if (playback) return false;
+  var s = cur(), j = BF.judge(G, s, op, free()), tip = j && canSeeAnswers() ? tipFor(s, j) : '';
+  if (j) op.x = true;
+  record(op);
+  if (j) {
+    bounceV = op.v != null ? op.v : s.cur;
+    $('feedback').innerHTML = '<div class="fb bad">✗ ' + esc(j.msg) + '</div>' + tip;
+    clearTimeout(bounceTimer); bounceTimer = setTimeout(function () { bounceV = null; renderAll(); }, 500);
+    renderAll();
+    return false;
+  }
+  return true;
+}
+/* practice hints, like the other dojos' "did you mean / perhaps" lines */
+function tipFor(s, j) {
+  var c = s.cur, fresh = BF.freshNb(G, s, c), f = BF.front(s);
+  if (j.cat === 'nocur') return '<div class="fb info">💡 The search begins by taking the start square <b>' + nm(G.start) + '</b> out of the queue: click it, or press Dequeue.</div>';
+  if (j.cat === 'early' && fresh.length) return '<div class="fb info">💡 Perhaps you should <b>enqueue ' + fresh.map(nm).join('</b> and <b>') + '</b> first? ' + plural(fresh.length, 'It is', 'They are') + ' next to ' + nm(c) + ' and not marked yet.</div>';
+  if ((j.cat === 'order' || j.cat === 'revisit') && f >= 0) return '<div class="fb info">💡 The front of the queue is <b>' + nm(f) + '</b>: it went in first, so it comes out first.</div>';
+  if ((j.cat === 'dup' || j.cat === 'far' || j.cat === 'diag' || j.cat === 'wall') && c >= 0 && !fresh.length && f >= 0)
+    return '<div class="fb info">💡 Did you mean to <b>dequeue ' + nm(f) + '</b>? ' + nm(c) + ' has no unmarked neighbor left, so the next square comes out of the queue.</div>';
+  return '';
+}
+function record(op) {
+  var now = Date.now(); op.dt = Math.max(0, Math.round((now - lastT) / 100) / 10); lastT = now;   // seconds, to a tenth
+  ops.push(op);
+  RP = BF.replay(G, ops, BF.freeOf(Q)); view = ops.length;
+  Q.a = BF.encodeOps(ops); saveHash();
+  $('linkArea').hidden = true; $('feedback').innerHTML = '';
+  if (Q.test === '1' && !op.x && (op.op === 'e' || over(cur())) && testEndIndex() === ops.length) { setupChrome(); renderAll(); renderReport(); }
+  else if (cur().done && !op.x && op.op === 'd') $('feedback').innerHTML = '<div class="fb info">The queue is empty and ' + nm(cur().cur) + ', the last square out, has no unmarked neighbor: the search is over. ' + (canSeeAnswers() ? 'Press Check to see how it went, or Submit.' : 'Submit when you are ready.') + '</div>';
+  if (!$('submitBox').hidden) submitWarn();
+  renderAll();
+}
+/* a click (or arrow key) on square v: an unmarked square means "enqueue it";
+   a marked one means "take it out of the queue and explore it" */
+function cellAction(v) {
+  var s = cur(); if (s.done) return;
+  if (G.wall[v] || !s.mark[v]) { attempt({ op: 'q', v: v }); return; }
+  if (v === s.cur) return;
+  attempt({ op: 'd', v: v });
+}
+
+/* ================= rendering ================= */
+var svg = $('room'), NS = 'http://www.w3.org/2000/svg', C = 72, M = 26;
+function el(tag, attrs, parent, text) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; if (parent) parent.appendChild(e); return e; }
+function xy(v) { var p = BF.rc(G, v); return { x: M + p.c * C, y: M + p.r * C }; }
+function renderRoom() {
+  var s = cur(), n = G.side, W = M + n * C + 6, hq = hideQ(), bl = blind();
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + W); svg.innerHTML = '';
+  for (var i = 0; i < n; i++) {
+    el('text', { class: 'axis', x: M + i * C + C / 2, y: M / 2 }, svg, String.fromCharCode(65 + i));
+    el('text', { class: 'axis', x: M / 2, y: M + i * C + C / 2 }, svg, i + 1);
+  }
+  var words = [];
+  for (var v = 0; v < G.N; v++) {
+    var p = xy(v), inq = s.queue.indexOf(v) >= 0, isCur = v === s.cur && !s.done;
+    var st = G.wall[v] ? 'wall' : !s.mark[v] ? 'new' : hq ? 'seen' : inq ? 'wait' : 'done';
+    if (showAns && !G.wall[v] && !G.reach[v]) st += ' never';
+    var g = el('g', { class: 'cell ' + st + (isCur ? ' cur' : '') + (v === bounceV ? ' bounce' : '') + (v === pressV ? ' press' : ''), 'data-v': v }, svg);
+    el('rect', { x: p.x, y: p.y, width: C, height: C, rx: 4 }, g);
+    el('text', { x: p.x + 5, y: p.y + 16 }, g, nm(v));
+    words.push(nm(v) + ' ' + (G.wall[v] ? 'wall' : !s.mark[v] ? 'not marked' : isCur ? 'being explored' : hq ? 'marked' : inq ? 'waiting in the queue' : 'taken out of the queue'));
+  }
+  var sp = xy(G.start);
+  el('rect', { class: 'startmark', x: sp.x + 7, y: sp.y + 20, width: C - 14, height: C - 27, rx: 4 }, svg);
+  el('text', { class: 'starttag', x: sp.x + C / 2, y: sp.y + C - 11 }, svg, 'START');
+  if (graphOn) {
+    for (var a = 0; a < G.N; a++) G.nb[a].forEach(function (b) { if (b > a) { var pa = xy(a), pb = xy(b); el('line', { class: 'gedge', x1: pa.x + C / 2, y1: pa.y + C / 2, x2: pb.x + C / 2, y2: pb.y + C / 2 }, svg); } });
+    for (var u = 0; u < G.N; u++) if (!G.wall[u]) { var pu = xy(u); el('circle', { class: 'gnode', cx: pu.x + C / 2, cy: pu.y + C / 2, r: 7 }, svg); }
+  }
+  // the search tree so far: a line from each marked square to the square it was marked from
+  if (!hq) for (var w = 0; w < G.N; w++) if (s.par[w] >= 0) { var pw = xy(w), pp = xy(s.par[w]); el('line', { class: 'trail', x1: pp.x + C / 2, y1: pp.y + C / 2, x2: pw.x + C / 2, y2: pw.y + C / 2 }, svg); }
+  if (!bl) for (var d = 0; d < G.N; d++) if (s.mark[d]) { var pd = xy(d); el('circle', { class: 'distbg', cx: pd.x + C / 2, cy: pd.y + C / 2, r: 14 }, svg); el('text', { class: 'disttop', x: pd.x + C / 2, y: pd.y + C / 2 + 7 }, svg, s.dist[d]); }
+  if (playback && !demo && Q.name) el('text', { class: 'wm', x: W / 2, y: W / 2, transform: 'rotate(-24 ' + W / 2 + ' ' + W / 2 + ')' }, svg, Q.name + (DOJO.toDate(Q.at) ? ' · ' + DOJO.toDate(Q.at).toLocaleDateString() : ''));
+  svg.setAttribute('aria-label', 'Room, ' + n + ' by ' + n + '. ' + words.join(', '));
+}
+function renderBoard() {
+  var s = cur(), hq = hideQ(), f = BF.front(s), h;
+  // the square being explored
+  if (s.done) h = '<span class="empty">The queue is empty and the last square out had no unmarked neighbor: the search is over.</span>';
+  else if (s.cur < 0) h = '<span class="empty">Nothing yet. The start square ' + nm(G.start) + ' is marked and waiting in the queue: take it out to begin.</span>';
+  else h = '<span class="sq cur">' + nm(s.cur) + '</span>' + (blind() ? '' : 'distance ' + s.dist[s.cur] + ' from the start');
+  $('now').innerHTML = h;
+  // the queue: back (newest) on the left, front (next out) on the right
+  if (hq) h = '<span class="empty">Hidden in exam mode: keep the queue yourself. The search is over when the queue is empty and the last square taken out has no unmarked neighbor.</span>';
+  else if (!s.queue.length) h = '<span class="empty">' + (s.done ? 'empty: the search is over' : 'empty') + '</span>';
+  else {
+    var items = s.queue.slice().reverse(), last = items.length - 1;
+    h = items.map(function (v, i) {
+      var tag = i === last ? 'front' : i === 0 ? 'back' : '&nbsp;', cls = 'sq' + (i === last ? ' top' : '');
+      return '<span class="qi">' + (playback ? '<span class="' + cls + '">' + nm(v) + '</span>' : '<button class="' + cls + '" data-v="' + v + '" title="Take ' + nm(v) + ' out of the queue">' + nm(v) + '</button>') + '<span class="tag">' + tag + '</span></span>';
+    }).join('');
+  }
+  $('lane').innerHTML = h;
+  $('deqBtn').style.display = hq ? 'none' : '';
+  $('deqBtn').disabled = playback || s.done || f < 0;
+  $('deqBtn').textContent = f >= 0 && !s.done ? 'Dequeue ' + nm(f) + ' →' : 'Dequeue →';
+  var marked = s.mark.filter(Boolean).length, live = BF.liveMoves(ops, view).filter(function (i) { return ops[i].op === 'q' || ops[i].op === 'd'; }).length;
+  $('stats').innerHTML = 'Squares marked: <b>' + marked + '</b><br>Steps taken: <b>' + live + '</b>' +
+    (showAns ? '<br>Reachable squares: <b>' + G.k + '</b> (a full search takes 2 × ' + G.k + ' − 1 = <b>' + (2 * G.k - 1) + '</b> steps: every square is dequeued once, and every square but the start is enqueued once)' + (G.open > G.k ? '<br><span class="warn">' + (G.open - G.k) + ' open square' + (G.open - G.k > 1 ? 's' : '') + ' can never be reached</span> (shaded red)' : '') : '');
+  $('undoBtn').disabled = !RP.undoable[ops.length];
+  $('showAnsBtn').setAttribute('aria-pressed', showAns ? 'true' : 'false');
+  $('showAnsBtn').textContent = showAns ? 'Hide answer' : 'Show answer';
+}
+function narrate(k) {
+  if (!demo) return '';
+  if (k === 0) return 'The search starts with the start square <b>' + nm(G.start) + '</b> marked (distance 0) and alone in the queue.';
+  var o = ops[k - 1], before = RP.states[k - 1], after = RP.states[k];
+  if (o.op === 'q') return '<b>' + nm(o.v) + '</b> is next to ' + nm(before.cur) + ' and not marked yet: mark it (distance ' + after.dist[o.v] + ') and put it at the back of the queue.';
+  var fresh = BF.freshNb(G, after, after.cur).length;
+  if (after.done) return '<b>' + nm(o.v) + '</b> comes out of the queue. It has no unmarked neighbor and the queue is now empty: the search is over. ' + G.k + ' squares marked in ' + ops.length + ' steps, 2 × ' + G.k + ' − 1: every square dequeued once, and every square but the start enqueued once.';
+  return '<b>' + nm(o.v) + '</b> is at the front of the queue (it has waited longest), so it comes out and is explored next. ' + (fresh ? 'It has ' + fresh + ' unmarked neighbor' + plural(fresh, '', 's') + ' to enqueue.' : 'It has no unmarked neighbor, so nothing is enqueued.');
+}
+function renderPlayback() {
+  if (!playback) return;
+  var rng = $('pbRange'); rng.max = ops.length; rng.value = view;
+  var times = [0]; ops.forEach(function (o, i) { times.push(times[i] + o.dt); });
+  var tot = Q.t0 && Q.at ? Math.max(0, Math.round((parseInt(Q.at, 36) - parseInt(Q.t0, 36)) / 1000)) : null;
+  $('pbInfo').textContent = 'Step ' + view + ' of ' + ops.length + ' · elapsed ' + secs(times[view]) + ' of ' + secs(times[ops.length]) + (tot != null ? ' · submitted at ' + fmtT(tot) : '');
+  var lis = '<li data-k="0" class="' + (view === 0 ? 'cur' : '') + '"><span class="t">0:00</span><span>Start: ' + nm(G.start) + ' in the queue</span></li>';
+  ops.forEach(function (o, i) {
+    var k = i + 1, w = RP.why[i], what = esc(BF.describe(G, o));
+    if (o.op === 'd' && !o.x && !o.forged) what = 'Dequeue ' + nm(RP.states[k].cur) + (RP.states[k].done ? ': search over' : '');
+    if (RP.mark[i] && canSeeAnswers()) what += ' <b class="warn">⚠ mistake: ' + RP.mark[i].map(function (c) { return BF.MISTAKE_TEXT[c]; }).join('; ') + '</b>';
+    if (o.x) what = '✗ refused: ' + what + ' (' + esc(w) + ')';
+    else if (o.forged) what = '⚠ impossible move: ' + what + ' (' + esc(w) + ')';
+    lis += '<li data-k="' + k + '" class="' + (k === view ? 'cur' : k > view ? 'future' : '') + (o.x || o.forged ? ' x' : '') + '"><span class="t">' + secs(times[k]) + '</span><span>' + what + '</span></li>';
+  });
+  var log = $('steplog'); log.innerHTML = lis;
+  var c = log.querySelector('li.cur'); if (c) { var top = c.offsetTop - log.offsetTop; if (top < log.scrollTop || top > log.scrollTop + log.clientHeight - 30) log.scrollTop = top - 60; }
+  $('pbPrev').disabled = $('pbFirst').disabled = view === 0;
+  $('pbNext').disabled = $('pbLast').disabled = view === ops.length;
+  $('narr').innerHTML = narrate(view);
+}
+function mistakeText(A, liveOnly) {
+  var m = liveOnly ? A.liveMistakes : A.mistakes, n = liveOnly ? A.nLiveMistakes : A.nMistakes;
+  var parts = BF.MISTAKES.filter(function (c) { return m[c]; }).map(function (c) { return BF.MISTAKE_TEXT[c] + ' ×' + m[c]; });
+  return n ? '<span class="warn">' + n + '</span> (' + parts.join(', ') + ')' + (!liveOnly && A.nLiveMistakes < A.nMistakes ? ' · ' + (A.nMistakes - A.nLiveMistakes) + ' undone' : '') : '<b style="color:var(--ok)">none</b>';
+}
+function resultText(A) {
+  if (!A.done) return '<span class="warn">not finished</span>: ' + A.steps + ' steps taken, ' + A.marked + ' of ' + A.k + ' reachable squares marked';
+  if (A.perfect) return '<b style="color:var(--ok)">✓ a correct search</b>: all ' + A.k + ' reachable squares marked in ' + A.total + ' steps, 2 × ' + A.k + ' − 1';
+  return (A.missed ? '<b class="warn">✗ ' + A.missed + ' reachable square' + (A.missed > 1 ? 's' : '') + ' never marked</b> (' + A.marked + ' of ' + A.k + ')' : 'all ' + A.k + ' reachable squares marked') +
+    ', ' + A.steps + ' steps (a correct search takes ' + A.total + ')';
+}
+/* the wrong steps still in force, spelled out (Check, the test report) */
+function mistakeList(A) {
+  var live = BF.liveMoves(A.ops, A.ops.length), items = [], g = A.G;
+  function N(v) { return BF.name(g, v); }
+  live.forEach(function (i) {
+    var ms = A.R.mark[i]; if (!ms) return;
+    var s = A.R.states[i], o = A.ops[i], c = s.cur, f = BF.front(s), v = o.v != null ? o.v : f, fresh = BF.freshNb(g, s, c).map(N);
+    var at = 'Step ' + (i + 1) + ' (' + secs(A.times[i + 1]) + '): ';
+    ms.forEach(function (m) {
+      if (m === 'order') items.push(at + 'took <b>' + N(v) + '</b> out of the queue while <b>' + N(f) + '</b> was at the front. A queue is first in, first out.');
+      else if (m === 'early') items.push(at + 'took <b>' + N(v) + '</b> out of the queue while <b>' + N(c) + '</b> still had ' + plural(fresh.length, 'an unmarked neighbor', 'unmarked neighbors') + ' (<b>' + fresh.join('</b>, <b>') + '</b>). Every unmarked neighbor is enqueued before the next square comes out.');
+      else if (m === 'dup') items.push(at + 'enqueued <b>' + N(o.v) + '</b>, which was already marked. A square goes into the queue only once.');
+      else items.push(at + 'explored <b>' + N(v) + '</b> again: it had already left the queue.');
+    });
+  });
+  return items.length ? '<ul style="margin:.3rem 0 0;padding-left:1.2rem">' + items.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' : '';
+}
+function refusedText(A) {
+  var parts = BF.CATS.filter(function (c) { return A.refused[c]; }).map(function (c) { return BF.CAT_TEXT[c] + ' ×' + A.refused[c]; });
+  return A.nRefused ? A.nRefused + ' (' + parts.join(', ') + ')' : '<b style="color:var(--ok)">none</b>';
+}
+function scoreText(A) { return Math.round(100 * A.score) + '% (' + A.good + ' correct step' + plural(A.good, '', 's') + ' of ' + Math.max(A.steps, A.total) + ')'; }
+function renderReport() {
+  var k = testEndIndex(), box = $('testReport');
+  if (Q.test !== '1' || playback || k < 0) { box.hidden = true; return; }
+  var A = BF.analyze(location.href.split('#')[0] + buildHash({ a: BF.encodeOps(ops.slice(0, k)) })), rows = [];
+  function row(a, b) { rows.push('<dt>' + a + '</dt><dd>' + b + '</dd>'); }
+  row('Result', resultText(A));
+  row('Mistakes', mistakeText(A));
+  row('Refused moves', refusedText(A));
+  if (A.undos || A.restarts) row('Undos / start overs', A.undos + ' / ' + A.restarts);
+  row('Time', secs(A.seconds));
+  box.innerHTML = '<h2>Test report <span class="sp"></span><span class="score">' + Math.round(100 * A.score) + '%</span></h2>' +
+    '<p class="meta" style="margin:0 0 .3rem">Scored like the exam: the steps you got right, as a share of the ' + A.total + ' steps of a correct search (or of the steps you took, if more). During the test the page let wrong steps happen without telling you, as it does in an exam; mistakes are reported to your instructor.</p>' +
+    '<dl class="summary">' + rows.join('') + '</dl>' + (A.nLiveMistakes ? '<div class="fb bad" style="margin:.3rem 0"><b>Steps a breadth-first search would not take:</b>' + mistakeList(A) + '</div>' : '') + '<p class="hint">The queue, Check, Show answer and the hints are back on for this room. <b>Test me</b> again for a fresh room.</p>' +
+    '<div class="bar" style="margin:0"><button id="againBtn" class="primary">Test me again</button></div>';
+  box.hidden = false; box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function renderSummary() {
+  if (!playback || demo) { $('pbSummary').innerHTML = ''; return; }
+  var A = BF.analyze(location.href), rows = [];
+  function row(k, v) { rows.push('<dt>' + k + '</dt><dd>' + v + '</dd>'); }
+  if (canSeeAnswers()) {
+    row('Result', resultText(A));
+    row('Score', scoreText(A));
+    if (A.free) row('Mistakes', mistakeText(A) + (A.nLiveMistakes ? mistakeList(A) : ''));
+    if (A.wrongDist) row('Distances', '<span class="warn">' + A.wrongDist + ' marked square' + plural(A.wrongDist, '', 's') + ' ended with the wrong distance from the start</span>');
+  } else row('Result', (A.done ? 'search ended' : '<span class="warn">search not ended</span>') + ', ' + A.steps + ' steps (instructor key needed to grade)');
+  row('Refused moves', refusedText(A) + (A.undos ? ' · undos: ' + A.undos : '') + (A.restarts ? ' · start overs: ' + A.restarts : ''));
+  if (A.test) row('Self-test', A.testEndAt !== null ? 'ended at ' + secs(A.testEndAt) : A.done ? 'finished' : 'not ended');
+  row('Time', secs(A.seconds) + (A.total_s != null ? ' working · ' + fmtT(A.total_s) + ' from first open to submit' : ''));
+  if (A.meanDeqWait !== null && canSeeAnswers()) row('Avg. pause', 'before a dequeue ' + A.meanDeqWait.toFixed(1) + 's, before an enqueue ' + (A.meanEnqWait !== null ? A.meanEnqWait.toFixed(1) + 's' : '–'));
+  if (canSeeAnswers()) row('Longest queue', A.maxQueue + ' square' + plural(A.maxQueue, '', 's'));
+  if (A.forged) row('⚠', '<span class="warn">' + A.forged + ' impossible move' + (A.forged > 1 ? 's' : '') + ' in the link</span>');
+  $('pbSummary').innerHTML = '<dl class="summary">' + rows.join('') + '</dl>';
+}
+function renderAll() { renderRoom(); renderBoard(); renderPlayback(); }
+
+/* ================= input ================= */
+svg.addEventListener('click', function (ev) {
+  var g = ev.target.closest('.cell'); if (!g || playback) return;
+  cellAction(+g.getAttribute('data-v'));
+});
+svg.addEventListener('keydown', function (ev) {
+  var d = { ArrowUp: [-1, 0], ArrowRight: [0, 1], ArrowDown: [1, 0], ArrowLeft: [0, -1] }[ev.key];
+  if (!d || playback || cur().done || cur().cur < 0) return;
+  ev.preventDefault();
+  var p = BF.rc(G, cur().cur), r = p.r + d[0], c = p.c + d[1];
+  if (r < 0 || r >= G.side || c < 0 || c >= G.side) return;
+  cellAction(r * G.side + c);
+});
+$('lane').addEventListener('click', function (ev) { var b = ev.target.closest('button.sq'); if (b) attempt({ op: 'd', v: +b.getAttribute('data-v') }); });
+$('deqBtn').onclick = function () { attempt({ op: 'd' }); };
+$('graphBtn').onclick = function () { graphOn = !graphOn; this.setAttribute('aria-pressed', graphOn ? 'true' : 'false'); this.textContent = graphOn ? 'Hide graph' : 'Show as graph'; renderRoom(); };
+$('undoBtn').onclick = function () { if (RP.undoable[ops.length]) record({ op: 'u' }); };
+$('resetBtn').onclick = function () { if (ops.length) record({ op: 'r' }); };
+document.addEventListener('keydown', function (ev) { if ((ev.metaKey || ev.ctrlKey) && ev.key === 'z' && !playback && document.activeElement !== $('nameInput')) { ev.preventDefault(); $('undoBtn').click(); } });
+function newRoom(extra) {
+  var base = Object.assign({ v: '1', s: DOJO.practiceSeed(), n: $('sizeSel').value || Q.n || '5' }, extra || {});
+  Q = base; history.replaceState(null, '', buildHash()); load();
+}
+$('newRoomBtn').onclick = function () { newRoom(); };
+$('sizeSel').onchange = function () { newRoom(); };
+function startTest() { newRoom({ test: '1', n: Q.n }); }
+$('testBtn').onclick = startTest;
+$('endTestBtn').onclick = function () { if (testing()) record({ op: 'e' }); };
+$('checkBtn').onclick = function () {
+  var s = cur(), c = s.cur, fresh = BF.freshNb(G, s, c), f = BF.front(s);
+  var A = BF.analyze(location.href.split('#')[0] + buildHash()), h = '';
+  var walled = G.open > G.k ? ' ' + (G.open - G.k) + ' open square' + (G.open - G.k > 1 ? 's are' : ' is') + ' walled off and can never be reached.' : '';
+  // wrong steps the page let through (made during a self-test) still count
+  if (A.nLiveMistakes) h += '<div class="fb bad">✗ <b>' + A.nLiveMistakes + ' mistake' + plural(A.nLiveMistakes, '', 's') + ' in this run: not what a breadth-first search would do</b>' + (A.missed ? '' : ', even though every reachable square ended up marked') + ':' + mistakeList(A) + '</div>';
+  if (A.done) {
+    if (A.perfect) h += '<div class="fb ok">✓ The search is finished and correct: all ' + G.k + ' reachable squares marked in ' + A.total + ' steps, 2 × ' + G.k + ' − 1: every square dequeued once, and every square but the start enqueued once.' + walled + '</div>';
+    else h += '<div class="fb bad">The search ended' + (A.missed ? ' with <b>' + A.missed + ' reachable square' + (A.missed > 1 ? 's' : '') + ' never marked</b> (' + A.marked + ' of ' + G.k + ')' : ' with all ' + G.k + ' reachable squares marked') + ', in ' + A.steps + ' steps; a correct search takes exactly ' + A.total + '.</div>';
+  } else {
+    // an unfinished search is never "ok": every square still in the queue has to come out
+    var allMarked = A.marked === G.k, nq = s.queue.length;
+    h += '<div class="fb bad">✗ <b>Not finished yet.</b> ' + (allMarked ? 'Every reachable square is marked, but the search is not over: ' + nq + ' square' + plural(nq, ' is', 's are') + ' still waiting in the queue, and each one has to come out and be explored.' : A.marked + ' of ' + G.k + ' reachable squares marked.') +
+      (A.nLiveMistakes ? '' : ' The steps taken so far are all valid.') +
+      '<div style="margin-top:.35rem">💡 <b>Next:</b> ' + (c < 0 ? 'take the start square ' + nm(G.start) + ' out of the queue.'
+        : fresh.length ? nm(c) + ' still has ' + (fresh.length > 1 ? fresh.length + ' unmarked neighbors' : 'an unmarked neighbor') + ': enqueue ' + plural(fresh.length, 'it', 'them') + '.'
+        : nm(c) + ' has no unmarked neighbor left' + (f >= 0 ? ': take the front of the queue, ' + nm(f) + ', out next.' : '.')) + '</div></div>';
+  }
+  $('feedback').innerHTML = h;
+};
+$('showAnsBtn').onclick = function () { showAns = !showAns; renderAll(); };
+$('demoBtn').onclick = function () {
+  var link = BF.demoLink(location.href.split('#')[0], Q);
+  $('feedback').innerHTML = '<div class="fb info">Demo link (plays a correct run in this room): <a href="' + esc(link) + '" target="_blank" rel="noopener">' + esc(link) + '</a></div>';
+};
+
+/* ================= submit ================= */
+function submitWarn() {
+  var s = cur(), w = '';
+  if (blind()) w = 'Before you submit: the search is over only when the queue is empty and the last square taken out has no unmarked neighbor.';
+  else if (!over(s)) w = 'The search is not finished yet: the queue is not empty, or the square being explored still has an unmarked neighbor. You can still submit what you have.';
+  $('submitWarn').textContent = w;
+}
+$('submitBtn').onclick = function () { $('submitBox').hidden = !$('submitBox').hidden; if (!$('submitBox').hidden) { submitWarn(); $('nameInput').focus(); } };
+$('makeLinkBtn').onclick = function () {
+  var name = $('nameInput').value.trim();
+  $('nameInput').classList.toggle('need', !name);
+  if (!name) { $('submitWarn').textContent = 'Type your name first.'; return; }
+  Q.name = name; saveHash(); submitWarn();
+  var link = location.href.split('#')[0] + buildHash({ p: '1', at: Date.now().toString(36) });
+  $('submitLink').value = link; $('linkArea').hidden = false; $('copyMsg').textContent = '';
+  setupChrome();
+};
+$('copyBtn').onclick = function () {
+  var ta = $('submitLink'); ta.select();
+  (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(ta.value) : Promise.reject()).then(function () { $('copyMsg').textContent = 'Copied. Paste it into your Canvas answer.'; },
+    function () { try { document.execCommand('copy'); $('copyMsg').textContent = 'Copied. Paste it into your Canvas answer.'; } catch (e) { $('copyMsg').textContent = 'Select the link above and copy it (⌘C / Ctrl+C).'; } });
+};
+$('openLinkBtn').onclick = function () { window.open($('submitLink').value, '_blank', 'noopener'); };
+
+/* ================= playback ================= */
+function go(k) { view = Math.max(0, Math.min(ops.length, k)); renderAll(); }
+function stopPlay() { if (playTimer) { clearTimeout(playTimer); playTimer = null; } $('pbPlay').textContent = '▶ Play'; }
+function tick() {
+  if (view >= ops.length) { stopPlay(); return; }
+  var o = ops[view]; pressV = o.op === 'q' ? o.v : o.op === 'd' ? (o.v != null ? o.v : BF.front(cur())) : null; renderRoom();
+  playTimer = setTimeout(function () { pressV = null; go(view + 1); playTimer = setTimeout(tick, (demo ? 1500 : 500) / speed); }, 450 / speed);
+}
+$('pbPlay').onclick = function () { if (playTimer) { stopPlay(); pressV = null; renderAll(); return; } if (view >= ops.length) go(0); $('pbPlay').textContent = '⏸ Pause'; tick(); };
+$('pbFirst').onclick = function () { stopPlay(); go(0); }; $('pbLast').onclick = function () { stopPlay(); go(ops.length); };
+$('pbPrev').onclick = function () { stopPlay(); go(view - 1); }; $('pbNext').onclick = function () { stopPlay(); go(view + 1); };
+$('pbRange').oninput = function () { stopPlay(); go(+this.value); };
+$('pbSpeed').onchange = function () { speed = +this.value; };
+$('steplog').addEventListener('click', function (ev) { var li = ev.target.closest('li'); if (li) { stopPlay(); go(+li.getAttribute('data-k')); } });
+$('pbContinue').onclick = function () {
+  var keep = ops.slice(0, view).filter(function (o) { return o.op !== 'e'; });
+  var base = { v: '1', s: Q.s, n: Q.n, g: Q.g, test: Q.test, t0: Q.t0 || Date.now().toString(36), a: BF.encodeOps(keep) }; if (!base.a) delete base.a; if (!base.g) delete base.g; if (!base.test) delete base.test;   // a self-test stays a self-test, so its steps replay the same way
+  Q = base; history.replaceState(null, '', buildHash()); load();
+};
+
+/* ================= instructor key ================= */
+$('keyLink').onclick = function (ev) {
+  ev.preventDefault();
+  if (instructor) { DOJO.forgetKey(); instructor = false; setupChrome(); renderAll(); renderSummary(); $('keyLink').textContent = 'instructor'; return; }
+  $('keyBox').hidden = !$('keyBox').hidden; if (!$('keyBox').hidden) $('keyInput').focus();
+};
+function unlock(ok) { instructor = ok; if (ok) { $('keyBox').hidden = true; $('keyLink').textContent = 'instructor (on) · lock'; } setupChrome(); renderAll(); renderSummary(); }
+$('keyGo').onclick = function () { DOJO.tryKey($('keyInput').value).then(function (ok) { $('keyMsg').textContent = ok ? '' : 'not accepted'; $('keyInput').value = ''; if (ok) unlock(true); }); };
+$('keyInput').addEventListener('keydown', function (ev) { if (ev.key === 'Enter') $('keyGo').click(); });
+
+window.addEventListener('hashchange', function () { load(); renderSummary(); });
+load(); renderSummary();
+DOJO.savedKeyOk().then(function (ok) { if (ok) unlock(true); });
+})();
+</script>
+</body>
+</html>
