@@ -64,7 +64,8 @@
   .sq.cur { background: #e3f4e6; outline: 4px solid var(--sel); outline-offset: 1px; margin-right: .5rem; }
   .sq.nb { background: #fff; border-style: dashed; cursor: grab; user-select: none; -webkit-user-select: none; }
   .sq.nb:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  .sq.nb:hover { background: #eef2f6; }
+  .sq.nb.new { background: #f3efe6; } .sq.nb.wait { background: var(--wait); } .sq.nb.done { background: #e3f4e6; }
+  .sq.nb:hover { filter: brightness(.95); }
   .sq.dragging { opacity: .4; }
   .tray { display: flex; align-items: center; gap: .6rem; margin-bottom: .6rem; flex-wrap: wrap; }
   .hq { display: flex; align-items: flex-start; gap: .5rem; }
@@ -130,8 +131,8 @@
     The room is only a map: <b>all the work happens in the queue</b> below it.</p>
   <ol class="prompt">
     <li><b>Put the start square in the queue</b> (drag it in, or click it). It is marked, at distance 0 from the start.</li>
-    <li id="stepAuto"><b>Explore:</b> the item at the <b>front</b> of the queue (first in, first out) is the one the search explores. Its neighbors hang below it.</li>
-    <li id="stepPick"><b>Explore:</b> click the queue item the search explores next. Its neighbors appear hanging below it.</li>
+    <li id="stepAuto"><b>Explore:</b> the item at the <b>front</b> of the queue (first in, first out) is the one the search explores. Its neighbors hang below it, colored as they are in the room.</li>
+    <li id="stepPick"><b>Explore:</b> click the queue item the search explores next. Its neighbors appear hanging below it, colored as they are in the room.</li>
     <li><b>Enqueue:</b> drag each neighbor that is <b>not marked yet</b> to the back of the queue (or click it). It is marked, one step farther from the start than the item being explored.</li>
     <li><b>Dequeue</b> the explored item when none of its neighbors is left unmarked, then go on with the next one.</li>
   </ol>
@@ -453,7 +454,7 @@ function renderBoard() {
   else h = '<span class="sq cur">' + nm(c) + '</span>distance <b>' + s.dist[c] + '</b> from the start<br><span class="meta">A neighbor enqueued from ' + nm(c) + ' is one step farther: distance ' + s.dist[c] + ' + 1 = <b>' + (s.dist[c] + 1) + '</b>.</span>';
   $('now').innerHTML = h;
   // the start square, waiting to be put in the queue
-  $('tray').innerHTML = !s.mark[G.start] && !s.done ? '<span>Start square:</span>' + chip('sq nb', 'draggable="true" data-q="' + G.start + '" title="Drag into the queue, or click"', nm(G.start)) + (playback ? '' : '<span class="empty">drag it into the queue (or click it)</span>') : '';
+  $('tray').innerHTML = !s.mark[G.start] && !s.done ? '<span>Start square:</span>' + chip('sq nb new', 'draggable="true" data-q="' + G.start + '" title="Drag into the queue, or click"', nm(G.start)) + (playback ? '' : '<span class="empty">drag it into the queue (or click it)</span>') : '';
   $('tray').style.display = $('tray').innerHTML ? '' : 'none';
   // the queue: back (newest) on the left, front (next out) on the right
   var items = s.queue.slice().reverse(), last = items.length - 1;
@@ -461,7 +462,10 @@ function renderBoard() {
   h += items.map(function (v, i) {
     var tag = i === last ? 'front' : i === 0 ? 'back' : '', isFoc = v === c && s.queue.indexOf(v) === last - i, hang = '';
     if (isFoc) hang = '<div class="hang"><span class="hl">neighbors of ' + nm(v) + '</span>' +
-      G.nb[v].map(function (w) { return chip('sq nb', 'draggable="true" data-q="' + w + '" title="Drag to the back of the queue, or click"', nm(w)); }).join('') +
+      G.nb[v].map(function (w) {   // coloured like the room: not marked, in the queue, or dequeued
+        var stw = !s.mark[w] ? 'new' : s.queue.indexOf(w) >= 0 ? 'wait' : 'done', say = stw === 'new' ? 'not marked' : stw === 'wait' ? 'marked, in the queue' : 'marked, dequeued';
+        return chip('sq nb ' + stw, 'draggable="true" data-q="' + w + '" aria-label="' + nm(w) + ', ' + say + '" title="' + nm(w) + ': ' + say + '. Drag to the back of the queue, or click"', nm(w));
+      }).join('') +
       (G.nb[v].length ? '' : '<span class="empty">none</span>') +
       (playback ? '' : '<button id="deqBtn" title="Take ' + nm(v) + ' out of the queue">Dequeue ' + nm(v) + ' →</button>') + '</div>';
     return '<span class="qi" data-v="' + v + '">' + chip('sq' + (isFoc ? ' foc' : ''), 'data-x="' + v + '" title="Explore ' + nm(v) + ': show its neighbors"', nm(v) + '<small>d=' + s.dist[v] + '</small>') + '<span class="tag">' + tag + '</span>' + hang + '</span>';

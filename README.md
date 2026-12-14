@@ -25,7 +25,8 @@ Backtrack Dojo.
 - The search starts with an **empty queue**. The student:
   1. drags (or clicks) the start square into the queue: marked, distance 0;
   2. sees all the open neighbours of the **front** item hanging below it,
-     marked or not (the student has to tell which from the room). In practice
+     each coloured as it is in the room (not marked, in the queue, dequeued),
+     in practice and on exam links alike. In practice
      they are always showing; on an exam link or in a self-test nothing opens
      by itself and the student clicks the queue item to **explore**;
   3. drags (or clicks) each unmarked neighbour to the back of the queue: it is
