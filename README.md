@@ -24,9 +24,10 @@ Backtrack Dojo.
   dequeue on the right (front)**. Every item shows its distance (`d=2`).
 - The search starts with an **empty queue**. The student:
   1. drags (or clicks) the start square into the queue: marked, distance 0;
-  2. clicks a queue item to **explore** it: all of its open neighbours appear
-     hanging below it, marked or not (the student has to tell which from the
-     room);
+  2. sees all the open neighbours of the **front** item hanging below it,
+     marked or not (the student has to tell which from the room). In practice
+     they are always showing; on an exam link or in a self-test nothing opens
+     by itself and the student clicks the queue item to **explore**;
   3. drags (or clicks) each unmarked neighbour to the back of the queue: it is
      marked at the explored item's distance + 1;
   4. presses **Dequeue** on the explored item.
@@ -36,25 +37,29 @@ Backtrack Dojo.
 
 - **enqueue `v`** (`q`): the start square first; after that `v` must be a
   neighbour of the item being explored, and not marked.
-- **explore `v`** (`x`): `v` is the front of the queue.
+- **explore `v`** (`x`, exam links and self-tests only): `v` is the front of
+  the queue. In practice the front is explored automatically and no `x` is
+  logged; clicking another item is refused (`order`).
 - **dequeue** (`d`): the explored item has no unmarked neighbour left.
 - Refused moves are logged by kind: `early`, `order`, `dup`, `nocur`,
   `noroot`, `far`, `wall`, `over`.
-- A full run is `3k` steps for `k` reachable squares: every square is
-  enqueued, explored and dequeued once.
+- A full run is `2k` steps for `k` reachable squares (every square enqueued
+  once and dequeued once), plus `k` explore clicks on an exam link: `3k`.
 
 ## Two modes
 
-- **Strict (practice):** a wrong step is refused with a reason and a hint.
+- **Strict (practice):** the front item's neighbours and its Dequeue button
+  are always showing; a wrong step is refused with a reason and a hint.
 - **Free (exam links `lock=1` / `per=1`, and a self-test until it ends):** the
-  page looks the same but says nothing: wrong steps are allowed, and nothing
-  says the search is over. **Any queue item may be explored**, not only the
-  front. Replay marks each wrong step: `order` (explored an item that was not
+  page says nothing: wrong steps are allowed, and nothing says the search is
+  over. **The student chooses which queue item to explore** (any item, not
+  only the front), because showing the front's neighbours unasked would give
+  first-in-first-out away. Test me is where students rehearse this. Replay marks each wrong step: `order` (explored an item that was not
   at the front, and every square enqueued from such an item), `early`
   (dequeued an item that still had an unmarked neighbour), `dup` (enqueued a
   marked square).
 - **Score** (`BF.analyze`): the steps in force that carry no mistake, as a
-  share of `3k` (or of the steps taken, if more). A student who treats the
+  share of the steps of a correct run (or of the steps taken, if more). A student who treats the
   queue as a stack marks every square and scores about 43% (median over 1,000
   rooms). The analysis also counts marked squares that ended with the wrong
   distance (`wrongDist`).
@@ -72,7 +77,7 @@ Backtrack Dojo.
 | Demo (practice seed) | `…/#demo=1&s=abcdef&n=5` |
 
 Parameters: `v` version (1), `s` seed, `n` squares per side (4–8, default 5;
-4 × 4 is 27–42 steps, 5 × 5 is 42–69), `g` explicit room (rows joined by `.`;
+on an exam link 4 × 4 is 27–42 steps, 5 × 5 is 42–69), `g` explicit room (rows joined by `.`;
 `o` floor, `x` wall, `s` start), `lock=1`, `per=1` (random code `r`),
 `test=1`, `t0`, `name`, `a` step log, `p=1` playback, `at`, `z`
 seal; demo links carry `dz`. Never use a six-character lowercase seed for an

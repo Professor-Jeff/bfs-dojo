@@ -129,9 +129,10 @@
     The room is only a map: <b>all the work happens in the queue</b> below it.</p>
   <ol class="prompt">
     <li><b>Put the start square in the queue</b> (drag it in, or click it). It is marked, at distance 0 from the start.</li>
-    <li><b>Explore:</b> click the queue item the search explores next<span id="fifoNote"> (the one at the front: first in, first out)</span>. Its neighbors appear hanging below it.</li>
+    <li id="stepAuto"><b>Explore:</b> the item at the <b>front</b> of the queue (first in, first out) is the one the search explores. Its neighbors hang below it.</li>
+    <li id="stepPick"><b>Explore:</b> click the queue item the search explores next. Its neighbors appear hanging below it.</li>
     <li><b>Enqueue:</b> drag each neighbor that is <b>not marked yet</b> to the back of the queue (or click it). It is marked, one step farther from the start than the item being explored.</li>
-    <li><b>Dequeue</b> the explored item when none of its neighbors is left unmarked, then explore the next one.</li>
+    <li><b>Dequeue</b> the explored item when none of its neighbors is left unmarked, then go on with the next one.</li>
   </ol>
   <p class="prompt">The search is over when <b>the queue is empty</b>. There is no button to press.</p>
   <p class="prompt" id="modeNote" hidden style="margin-top:.4rem"></p>
@@ -157,7 +158,7 @@
     <div class="bar" style="margin-top:.6rem"><span class="grow"></span><button id="pbContinue" class="pbonly">Keep working from this step</button></div>
   </div>
 
-  <div class="banner" id="testBar" hidden><b>Self-test.</b> No hints, Check or answers until the search is over (or you end the test); then you get a report. <button id="endTestBtn" title="Stop here and see the report">End test</button></div>
+  <div class="banner" id="testBar" hidden><b>Self-test.</b> As in an exam: no hints, Check or answers, and <b>you choose which queue item to explore</b> (nothing opens by itself), until the search is over or you end the test. Then you get a report. <button id="endTestBtn" title="Stop here and see the report">End test</button></div>
   <div class="card" id="testReport" hidden></div>
 
   <div class="board">
@@ -166,7 +167,7 @@
         <span class="bar editonly" id="practiceBar" style="margin:0">
           <label>Room size <select id="sizeSel"></select></label>
           <button id="newRoomBtn">New room</button>
-          <button id="testBtn" title="A fresh room with no hints, Check or answers until you finish, then a report on how you did">Test me</button>
+          <button id="testBtn" title="A fresh room that works like the exam: no hints, Check or answers, and you choose which queue item to explore. Then a report on how you did">Test me</button>
         </span>
         <span class="grow"></span>
         <button id="graphBtn" aria-pressed="false" title="Draw the room as the graph the search runs on: a vertex on every open square, an edge between neighbors">Show as graph</button>
@@ -223,7 +224,7 @@
 <footer>COMP 220 · <a href="#" id="keyLink">instructor</a> <span id="keyBox" hidden><input type="password" id="keyInput" placeholder="instructor key" aria-label="Instructor key"> <button id="keyGo">Unlock</button> <span id="keyMsg"></span></span></footer>
 
 <script src="dojo-core.js?v=2"></script>
-<script src="bfs-core.js?v=2"></script>
+<script src="bfs-core.js?v=3"></script>
 <script>
 (function () {
 'use strict';
@@ -318,8 +319,8 @@ function setupChrome() {
   $('demoBtn').style.display = canSeeAnswers() && !exam() ? '' : 'none';
   if (!canSeeAnswers()) showAns = false;
   $('modeNote').hidden = !blind();
-  $('modeNote').innerHTML = '<b>Exam mode:</b> the page does <b>not</b> tell you when a step is wrong, and it does not tell you when the search is over. Carry the search through to the end, then submit.';
-  $('fifoNote').style.display = blind() ? 'none' : '';
+  $('modeNote').innerHTML = '<b>Exam mode:</b> the page does <b>not</b> tell you when a step is wrong, and it does not tell you when the search is over. <b>You choose which queue item to explore:</b> nothing opens by itself. Carry the search through to the end, then submit.';
+  $('stepAuto').style.display = RP.free ? 'none' : ''; $('stepPick').style.display = RP.free ? '' : 'none';
   var sel = $('sizeSel'); sel.innerHTML = '';
   for (var k = 4; k <= 8; k++) { var o = document.createElement('option'); o.value = k; o.textContent = k + ' × ' + k; if (String(k) === Q.n) o.selected = true; sel.appendChild(o); }
   if (document.activeElement !== $('nameInput')) $('nameInput').value = Q.name || '';
@@ -445,7 +446,7 @@ function renderBoard() {
   $('lane').innerHTML = h;
   var marked = s.mark.filter(Boolean).length, live = BF.liveMoves(ops, view).filter(function (i) { return ops[i].op === 'q' || ops[i].op === 'x' || ops[i].op === 'd'; }).length;
   $('stats').innerHTML = 'Squares marked: <b>' + marked + '</b><br>Steps taken: <b>' + live + '</b>' +
-    (showAns ? '<br>Reachable squares: <b>' + G.k + '</b> (a full search takes 3 × ' + G.k + ' = <b>' + (3 * G.k) + '</b> steps: every square is enqueued, explored and dequeued once)' + (G.open > G.k ? '<br><span class="warn">' + (G.open - G.k) + ' open square' + (G.open - G.k > 1 ? 's' : '') + ' can never be reached</span> (shaded red)' : '') : '');
+    (showAns ? '<br>Reachable squares: <b>' + G.k + '</b> (a full search takes 2 × ' + G.k + ' = <b>' + (2 * G.k) + '</b> steps: every square is enqueued once and dequeued once)' + (G.open > G.k ? '<br><span class="warn">' + (G.open - G.k) + ' open square' + (G.open - G.k > 1 ? 's' : '') + ' can never be reached</span> (shaded red)' : '') : '');
   $('undoBtn').disabled = !RP.undoable[ops.length];
   $('showAnsBtn').setAttribute('aria-pressed', showAns ? 'true' : 'false');
   $('showAnsBtn').textContent = showAns ? 'Hide answer' : 'Show answer';
@@ -453,12 +454,12 @@ function renderBoard() {
 function narrate(k) {
   if (!demo) return '';
   if (k === 0) return 'The queue is empty. The search starts by putting the start square <b>' + nm(G.start) + '</b> in it.';
-  var o = ops[k - 1], before = RP.states[k - 1], after = RP.states[k], c = before.foc;
-  if (o.op === 'q' && c < 0) return 'The start square <b>' + nm(o.v) + '</b> goes into the queue. It is marked, at distance 0.';
+  var o = ops[k - 1], before = RP.states[k - 1], after = RP.states[k], c = before.foc, f = after.foc, fresh = BF.freshNb(G, after, f).length;
+  var next = fresh ? fresh + ' of its neighbors ' + plural(fresh, 'is', 'are') + ' not marked yet.' : 'All of its neighbors are marked already, so nothing is enqueued.';
+  if (o.op === 'q' && c < 0) return 'The start square <b>' + nm(o.v) + '</b> goes into the queue, marked at distance 0. It is at the front, so it is the item being explored. ' + next;
   if (o.op === 'q') return '<b>' + nm(o.v) + '</b> is a neighbor of ' + nm(c) + ' and not marked yet, so it goes to the back of the queue. It is marked at distance ' + before.dist[c] + ' + 1 = <b>' + after.dist[o.v] + '</b>.';
-  if (o.op === 'x') { var fresh = BF.freshNb(G, after, o.v).length; return '<b>' + nm(o.v) + '</b> is at the front of the queue (it has waited longest), so it is explored next. ' + (fresh ? fresh + ' of its neighbors ' + plural(fresh, 'is', 'are') + ' not marked yet.' : 'All of its neighbors are marked already, so nothing is enqueued.'); }
-  if (after.done) return '<b>' + nm(c) + '</b> leaves the queue, and the queue is now empty: the search is over. ' + G.k + ' squares in ' + ops.length + ' steps, 3 × ' + G.k + ': every square is enqueued, explored and dequeued once.';
-  return 'Every neighbor of <b>' + nm(c) + '</b> is marked now, so ' + nm(c) + ' is dequeued.';
+  if (after.done) return '<b>' + nm(c) + '</b> leaves the queue, and the queue is now empty: the search is over. ' + G.k + ' squares in ' + ops.length + ' steps, 2 × ' + G.k + ': every square is enqueued once and dequeued once.';
+  return 'Every neighbor of <b>' + nm(c) + '</b> is marked now, so ' + nm(c) + ' is dequeued. <b>' + nm(f) + '</b> is now at the front (it has waited longest), so it is explored next. ' + next;
 }
 function renderPlayback() {
   if (!playback) return;
@@ -489,7 +490,7 @@ function mistakeText(A, liveOnly) {
 }
 function resultText(A) {
   if (!A.done) return '<span class="warn">not finished</span>: ' + A.steps + ' steps taken, ' + A.marked + ' of ' + A.k + ' reachable squares marked';
-  if (A.perfect) return '<b style="color:var(--ok)">✓ a correct search</b>: all ' + A.k + ' reachable squares marked in ' + A.total + ' steps, 3 × ' + A.k;
+  if (A.perfect) return '<b style="color:var(--ok)">✓ a correct search</b>: all ' + A.k + ' reachable squares marked in ' + A.total + ' steps';
   return (A.missed ? '<b class="warn">✗ ' + A.missed + ' reachable square' + (A.missed > 1 ? 's' : '') + ' never marked</b> (' + A.marked + ' of ' + A.k + ')' : 'all ' + A.k + ' reachable squares marked') +
     ', ' + A.steps + ' steps (a correct search takes ' + A.total + ')';
 }
@@ -525,8 +526,8 @@ function renderReport() {
   if (A.undos || A.restarts) row('Undos / start overs', A.undos + ' / ' + A.restarts);
   row('Time', secs(A.seconds));
   box.innerHTML = '<h2>Test report <span class="sp"></span><span class="score">' + Math.round(100 * A.score) + '%</span></h2>' +
-    '<p class="meta" style="margin:0 0 .3rem">Scored like the exam: the steps you got right, as a share of the ' + A.total + ' steps of a correct search (or of the steps you took, if more). During the test the page let wrong steps happen without telling you, as it does in an exam; mistakes are reported to your instructor.</p>' +
-    '<dl class="summary">' + rows.join('') + '</dl>' + (A.nLiveMistakes ? '<div class="fb bad" style="margin:.3rem 0"><b>Steps a breadth-first search would not take:</b>' + mistakeList(A) + '</div>' : '') + '<p class="hint">Check, Show answer and the hints are back on for this room. <b>Test me</b> again for a fresh room.</p>' +
+    '<p class="meta" style="margin:0 0 .3rem">Scored like the exam: the steps you got right, as a share of the ' + A.total + ' steps of a correct search (or of the steps you took, if more). During the test the page let wrong steps happen without telling you and left it to you to choose the item to explore, as it does in an exam; mistakes are reported to your instructor.</p>' +
+    '<dl class="summary">' + rows.join('') + '</dl>' + (A.nLiveMistakes ? '<div class="fb bad" style="margin:.3rem 0"><b>Steps a breadth-first search would not take:</b>' + mistakeList(A) + '</div>' : '') + '<p class="hint">Check, Show answer and the hints are back on for this room, and the neighbors of the front item show by themselves again. <b>Test me</b> again for a fresh room.</p>' +
     '<div class="bar" style="margin:0"><button id="againBtn" class="primary">Test me again</button></div>';
   box.hidden = false; box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
@@ -598,7 +599,7 @@ $('checkBtn').onclick = function () {
   // wrong steps the page let through (made during a self-test) still count
   if (A.nLiveMistakes) h += '<div class="fb bad">✗ <b>' + A.nLiveMistakes + ' step' + plural(A.nLiveMistakes, '', 's') + ' in this run ' + plural(A.nLiveMistakes, 'is', 'are') + ' not what a breadth-first search would do</b>' + (A.missed ? '' : ', even though every reachable square ended up marked') + ':' + mistakeList(A) + '</div>';
   if (A.done) {
-    if (A.perfect) h += '<div class="fb ok">✓ The search is finished and correct: all ' + G.k + ' reachable squares marked in ' + A.total + ' steps, 3 × ' + G.k + ': every square enqueued, explored and dequeued once.' + walled + '</div>';
+    if (A.perfect) h += '<div class="fb ok">✓ The search is finished and correct: all ' + G.k + ' reachable squares marked in ' + A.total + ' steps: every square enqueued once and dequeued once, always from the front of the queue.' + walled + '</div>';
     else h += '<div class="fb bad">The search ended' + (A.missed ? ' with <b>' + A.missed + ' reachable square' + (A.missed > 1 ? 's' : '') + ' never marked</b> (' + A.marked + ' of ' + G.k + ')' : ' with all ' + G.k + ' reachable squares marked') + ', in ' + A.steps + ' steps; a correct search takes exactly ' + A.total + '.</div>';
   } else {
     // an unfinished search is never "ok": every square still in the queue has to be explored and dequeued

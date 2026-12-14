@@ -6,8 +6,8 @@
    The exercise: a breadth-first search of a room, by hand, done in the
    queue. The room is a square grid with walls; open squares that share a
    side are connected (no diagonals). The student puts the start square in
-   the queue. Then, again and again: pick the queue item to explore (the
-   front), put each of its neighbours that is not marked yet at the back of
+   the queue. Then, again and again: take the item at the front (in an exam
+   the student has to pick it), put each of its neighbours that is not marked yet at the back of
    the queue (it is marked, one step farther from the start), and dequeue the
    explored item. The search is over when the queue is empty.                */
 (function (root) {
@@ -96,8 +96,9 @@ function adjacent(G, a, b) { var p = rc(G, a), q = rc(G, b); return Math.abs(p.r
      u        undo the previous move that changed the board
    A refused move is logged with an x in front (xq7, xd) and changes nothing.
 
-   Two modes. STRICT (practice): a step the search would not take is refused
-   with a reason. FREE (exam links, and a self-test until it ends): the page
+   Two modes. STRICT (practice): the front of the queue is always the item
+   being explored (no x moves: its neighbours are shown without asking), and
+   a step the search would not take is refused with a reason. FREE (exam links, and a self-test until it ends): the page
    says nothing and lets wrong steps happen; replay marks each one:
      order     explored a queue item that was not at the front (and every
                square enqueued from such an item)
@@ -167,6 +168,7 @@ function apply(G, s, op, free) {
     t.exp[t.foc] = true; t.foc = -1;
     if (!free && !t.queue.length) t.done = true;
   }
+  if (!free && !t.done) t.foc = front(t);   // strict: the front is always the item being explored
   return t;
 }
 /* states[k] = board after the first k moves; why[k-1] = reason move k was
@@ -178,7 +180,7 @@ function replay(G, ops, free) {
   ops.forEach(function (op) {
     var cur = states[states.length - 1], j = null;
     mark.push(null);
-    if (op.op === 'e' && !op.x) { free = false; states.push(cur); why.push(null); cat.push(null); undoable.push(stack.length > 0); return; }
+    if (op.op === 'e' && !op.x) { free = false; cur = clone(cur); cur.foc = front(cur); states.push(cur); why.push(null); cat.push(null); undoable.push(stack.length > 0); return; }
     if (op.op === 'u') { if (stack.length) states.push(stack.pop()); else { j = { cat: 'undo', msg: 'Nothing to undo.' }; states.push(cur); } }
     else if (op.x) { j = judge(G, cur, op, free) || { cat: 'other', msg: 'Refused.' }; states.push(cur); }
     else {
@@ -225,7 +227,7 @@ function demoRun(G) {
   var ops = [{ op: 'q', v: G.start, dt: 2 }], mark = new Array(G.N).fill(false), q = [G.start];
   mark[G.start] = true;
   while (q.length) {
-    var u = q.shift(); ops.push({ op: 'x', v: u, dt: 2 });
+    var u = q.shift();
     G.nb[u].forEach(function (w) { if (!mark[w]) { mark[w] = true; q.push(w); ops.push({ op: 'q', v: w, dt: 2 }); } });
     ops.push({ op: 'd', dt: 2 });
   }
@@ -262,11 +264,12 @@ function roomOf(q) {
 }
 
 /* ================= grading =================
-   A correct search puts every reachable square in the queue once, explores
-   it once and dequeues it once: 3k steps for k reachable squares. Score: the
+   A correct search puts every reachable square in the queue once and
+   dequeues it once: 2k steps for k reachable squares. In free mode the
+   student also chooses the item to explore each time, k more steps. Score: the
    steps in force that carry no mistake, as a share of the steps of a correct
    search (or of the steps taken, if more). A student who treats the queue as
-   a stack marks every square in 3k steps but loses every exploration of a
+   a stack marks every square in the same number of steps but loses every exploration of a
    non-front item and everything enqueued from it.                           */
 var CATS = ['early', 'order', 'dup', 'nocur', 'noroot', 'far', 'wall', 'over'];
 var MISTAKES = ['order', 'early', 'dup'];
@@ -288,8 +291,8 @@ function analyze(link) {
     maxQueue = Math.max(maxQueue, S[i + 1].queue.length);
   });
   var live = liveMoves(ops, ops.length).filter(function (i) { return ops[i].op === 'q' || ops[i].op === 'x' || ops[i].op === 'd'; }), steps = live.length;
-  var total = 3 * G.k, marked = fin.mark.filter(Boolean).length;
-  var free0 = freeOf(q), over = fin.done || (free0 && atEnd(G, fin));   // finished: the queue has emptied
+  var marked = fin.mark.filter(Boolean).length, liveX = live.filter(function (i) { return ops[i].op === 'x'; }).length;
+  var free0 = freeOf(q), total = 2 * G.k + (free0 && testEndAt === null ? G.k : liveX), over = fin.done || (free0 && atEnd(G, fin));   // finished: the queue has emptied
   // mistakes the page let happen (free mode): all of them, and those still in force
   var mistakes = {}, liveMistakes = {}, nMistakes = 0, nLiveMistakes = 0, good = 0;
   MISTAKES.forEach(function (c) { mistakes[c] = 0; liveMistakes[c] = 0; });
@@ -298,7 +301,7 @@ function analyze(link) {
   var coverage = marked / G.k, score = good / Math.max(steps, total);
   var wrongDist = 0; for (var v = 0; v < G.N; v++) if (fin.mark[v] && fin.dist[v] !== G.td[v]) wrongDist++;
   function mean(a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null; }
-  var sig = function (list) { return list.map(function (o) { return o.op + (o.op === 'd' ? '' : o.v); }).join(' '); };
+  var sig = function (list) { return list.filter(function (o) { return o.op !== 'x'; }).map(function (o) { return o.op + (o.op === 'd' ? '' : o.v); }).join(' '); };
   var matchesDemo = over && sig(live.map(function (i) { return ops[i]; })) === sig(demoRun(G));
   var gaps = live.slice(1).map(function (i) { return ops[i].dt; }), gm = mean(gaps), timingCV = null;
   if (gaps.length >= 15) timingCV = gm > 0 ? Math.sqrt(mean(gaps.map(function (d) { return (d - gm) * (d - gm); }))) / gm : 0;
